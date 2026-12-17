@@ -1,0 +1,66 @@
+"""Application configuration, read from environment variables (.env)."""
+import os
+from datetime import timedelta
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def _bool(name, default=False):
+    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _mysql_uri():
+    """Build the MySQL URI from the same DB_* variables the old backend used."""
+    user = os.getenv("DB_USER", "root")
+    password = os.getenv("DB_PASSWORD", "")
+    host = os.getenv("DB_HOST", "localhost")
+    port = os.getenv("DB_PORT", "3306")
+    name = os.getenv("DB_NAME", "smart_water_v2")
+    return f"mysql+mysqlconnector://{user}:{password}@{host}:{port}/{name}?charset=utf8mb4"
+
+
+class Config:
+    SECRET_KEY = os.getenv("SECRET_KEY", "change-me")
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-me-too-please-32-chars-min")
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=int(os.getenv("JWT_EXPIRES_HOURS", 24)))
+
+    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL") or _mysql_uri()
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # Reconnect automatically if MySQL closed an idle connection (helps the uptime goal).
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280}
+
+    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
+
+    # Local time zone used for night-flow detection and daily reports.
+    TIMEZONE = os.getenv("TIMEZONE", "Europe/Istanbul")
+
+    # A device is "offline" if it has not sent a reading for this many seconds.
+    DEVICE_OFFLINE_AFTER_SECONDS = int(os.getenv("DEVICE_OFFLINE_AFTER_SECONDS", 60))
+    # How often the ESP32 should send readings (sent to the device in /api/device/config).
+    DEVICE_REPORT_INTERVAL_SECONDS = int(os.getenv("DEVICE_REPORT_INTERVAL_SECONDS", 2))
+
+    # Do not create a second alert of the same type for a device within this window.
+    ALERT_COOLDOWN_MINUTES = int(os.getenv("ALERT_COOLDOWN_MINUTES", 10))
+
+    # Water price used for savings reports (TRY per cubic metre).
+    WATER_PRICE_PER_M3 = float(os.getenv("WATER_PRICE_PER_M3", 40.0))
+
+    # Email notifications (SMTP). Leave MAIL_ENABLED=false to skip sending.
+    MAIL_ENABLED = _bool("MAIL_ENABLED", False)
+    MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")
+    MAIL_PORT = int(os.getenv("MAIL_PORT", 587))
+    MAIL_USE_TLS = _bool("MAIL_USE_TLS", True)
+    MAIL_USERNAME = os.getenv("MAIL_USERNAME", "")
+    MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
+    MAIL_SENDER = os.getenv("MAIL_SENDER", os.getenv("MAIL_USERNAME", ""))
+
+
+class TestConfig(Config):
+    TESTING = True
+    # Tests use in-memory SQLite. Set TEST_DATABASE_URL to run them on an EMPTY MySQL test database.
+    SQLALCHEMY_DATABASE_URI = os.getenv("TEST_DATABASE_URL", "sqlite:///:memory:")
+    SQLALCHEMY_ENGINE_OPTIONS = {}
+    JWT_SECRET_KEY = "test-secret-key-that-is-long-enough-for-hs256"
+    MAIL_ENABLED = False
