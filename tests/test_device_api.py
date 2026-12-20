@@ -19,8 +19,10 @@ def test_validation(client, device):
     _, key = device
     assert post(client, key, flow_rate=-1).status_code == 400
     assert post(client, key, flow_rate="5").status_code == 400
-    assert post(client, key, leak_sensor="yes").status_code == 400
-    assert post(client, key, valve_state="HALF").status_code == 400
+    # REMOVED HARDWARE: leak_sensor is ignored now, so this is no longer a 400.
+    # assert post(client, key, leak_sensor="yes").status_code == 400
+    assert post(client, key, pump_state="HALF").status_code == 400
+    # assert post(client, key, valve_state="HALF").status_code == 400   # REMOVED HARDWARE: valve_state is ignored
     r = client.post("/api/device/readings", headers=key, data="not json")
     assert r.status_code == 400
 
@@ -35,34 +37,35 @@ def test_normal_reading(client, device):
     assert body["processing_ms"] < 3000  # poster target: <= 3 s response
 
 
-def test_leak_closes_valve_and_full_ack_cycle(client, user, device):
-    device_id, key = device
-    body = post(client, key, leak_sensor=True, valve_state="OPEN").get_json()
-    assert body["leak_detected"] is True
-    assert body["command"]["action"] == "CLOSE"
-    assert body["command"]["source"] == "AUTO"
-    cmd_id = body["command"]["id"]
-
-    # Not acknowledged yet: the command is sent again on the next report.
-    again = post(client, key, valve_state="OPEN").get_json()
-    assert again["command"]["id"] == cmd_id
-
-    ack = client.post(f"/api/device/commands/{cmd_id}/ack", headers=key,
-                      json={"success": True, "valve_state": "CLOSED"})
-    assert ack.status_code == 200
-    assert ack.get_json()["command"]["status"] == "EXECUTED"
-    assert post(client, key, valve_state="CLOSED").get_json()["command"] is None
-
-    alerts = client.get("/api/alerts", headers=user).get_json()
-    assert alerts["total"] == 1
-    assert alerts["alerts"][0]["type"] == "WATER_DETECTED"
-    assert client.get(f"/api/devices/{device_id}", headers=user).get_json()["valve_state"] == "CLOSED"
+# REMOVED HARDWARE: valve. Pump version: tests/test_pump.py::test_leak_stops_pump_and_full_ack_cycle
+# def test_leak_closes_valve_and_full_ack_cycle(client, user, device):
+#     device_id, key = device
+#     body = post(client, key, flow_rate=30, valve_state="OPEN").get_json()  # was leak_sensor=True
+#     assert body["leak_detected"] is True
+#     assert body["command"]["action"] == "CLOSE"
+#     assert body["command"]["source"] == "AUTO"
+#     cmd_id = body["command"]["id"]
+#
+#     # Not acknowledged yet: the command is sent again on the next report.
+#     again = post(client, key, valve_state="OPEN").get_json()
+#     assert again["command"]["id"] == cmd_id
+#
+#     ack = client.post(f"/api/device/commands/{cmd_id}/ack", headers=key,
+#                       json={"success": True, "valve_state": "CLOSED"})
+#     assert ack.status_code == 200
+#     assert ack.get_json()["command"]["status"] == "EXECUTED"
+#     assert post(client, key, valve_state="CLOSED").get_json()["command"] is None
+#
+#     alerts = client.get("/api/alerts", headers=user).get_json()
+#     assert alerts["total"] == 1
+#     assert alerts["alerts"][0]["type"] == "BURST_HIGH_FLOW"
+#     assert client.get(f"/api/devices/{device_id}", headers=user).get_json()["valve_state"] == "CLOSED"
 
 
 def test_alert_cooldown_avoids_duplicates(client, user, device):
     _, key = device
     for _ in range(5):
-        post(client, key, leak_sensor=True)
+        post(client, key, flow_rate=30)  # was leak_sensor=True
     assert client.get("/api/alerts", headers=user).get_json()["total"] == 1
 
 
@@ -75,26 +78,27 @@ def test_acknowledge_alert(client, user, device):
     assert client.get("/api/alerts?acknowledged=false", headers=user).get_json()["total"] == 0
 
 
-def test_auto_shutoff_disabled(client, user, device):
-    device_id, key = device
-    client.patch(f"/api/devices/{device_id}", headers=user, json={"settings": {"auto_shutoff": False}})
-    body = post(client, key, leak_sensor=True).get_json()
-    assert body["leak_detected"] is True and body["command"] is None
-
-
-def test_manual_valve_control(client, user, device):
-    device_id, key = device
-    r = client.post(f"/api/devices/{device_id}/valve", headers=user, json={"action": "close"})
-    assert r.status_code == 202
-    polled = client.get("/api/device/commands", headers=key).get_json()
-    assert polled["command"]["action"] == "CLOSE" and polled["command"]["source"] == "MANUAL"
-    # A newer command replaces the old one.
-    client.post(f"/api/devices/{device_id}/valve", headers=user, json={"action": "OPEN"})
-    body = post(client, key).get_json()
-    assert body["command"]["action"] == "OPEN"
-    cmds = client.get(f"/api/devices/{device_id}/valve-commands", headers=user).get_json()["valve_commands"]
-    assert [c["status"] for c in cmds] == ["SENT", "SUPERSEDED"]
-    assert client.post(f"/api/devices/{device_id}/valve", headers=user, json={"action": "x"}).status_code == 400
+# REMOVED HARDWARE: valve. Pump versions: tests/test_pump.py (auto_pump_stop, manual control)
+# def test_auto_shutoff_disabled(client, user, device):
+#     device_id, key = device
+#     client.patch(f"/api/devices/{device_id}", headers=user, json={"settings": {"auto_shutoff": False}})
+#     body = post(client, key, flow_rate=30).get_json()  # was leak_sensor=True
+#     assert body["leak_detected"] is True and body["command"] is None
+#
+#
+# def test_manual_valve_control(client, user, device):
+#     device_id, key = device
+#     r = client.post(f"/api/devices/{device_id}/valve", headers=user, json={"action": "close"})
+#     assert r.status_code == 202
+#     polled = client.get("/api/device/commands", headers=key).get_json()
+#     assert polled["command"]["action"] == "CLOSE" and polled["command"]["source"] == "MANUAL"
+#     # A newer command replaces the old one.
+#     client.post(f"/api/devices/{device_id}/valve", headers=user, json={"action": "OPEN"})
+#     body = post(client, key).get_json()
+#     assert body["command"]["action"] == "OPEN"
+#     cmds = client.get(f"/api/devices/{device_id}/valve-commands", headers=user).get_json()["valve_commands"]
+#     assert [c["status"] for c in cmds] == ["SENT", "SUPERSEDED"]
+#     assert client.post(f"/api/devices/{device_id}/valve", headers=user, json={"action": "x"}).status_code == 400
 
 
 def test_continuous_flow_detected_from_history(app, client, user, device):
@@ -106,7 +110,7 @@ def test_continuous_flow_detected_from_history(app, client, user, device):
     db.session.commit()
     body = post(client, key, flow_rate=0.8).get_json()
     assert "CONTINUOUS_FLOW" in [f["type"] for f in body["findings"]]
-    assert body["command"] is None  # warning only, valve stays open
+    assert body["command"] is None  # warning only, the pump keeps running
 
 
 def test_volume_and_readings_list(app, client, user, device):

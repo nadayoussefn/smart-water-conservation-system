@@ -1,7 +1,8 @@
-"""Production entry point (gunicorn wsgi:app). Creates tables on start if missing."""
+"""Production entry point (gunicorn wsgi:app).
+On start it creates missing tables and adds missing columns (additive only, see app/migrations.py)."""
 from app import create_app
-from app.extensions import db
+from app.migrations import upgrade
 
 app = create_app()
 with app.app_context():
-    db.create_all()
+    upgrade()

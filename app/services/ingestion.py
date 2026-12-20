@@ -1,17 +1,21 @@
-"""Processing of one ESP32 reading: store it, detect leaks, raise alerts,
-queue an automatic valve shut-off and return the command for the device."""
+"""Processing of one ESP32 reading: store it, detect leaks, check the pump and
+the tank, raise alerts, queue an automatic pump stop and return the command for
+the device."""
 import time
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import current_app
+from sqlalchemy import or_
 
 from ..extensions import db
 from ..models import Alert, Reading, utcnow
-from . import valve
-from .leak_detection import LeakSettings, detect_leaks, should_close_valve
+from . import pump, pump_safety
+# from . import valve                  # REMOVED HARDWARE: valve (replaced by the pump)
+from .leak_detection import LeakSettings, detect_leaks
 
 VALVE_STATES = ("OPEN", "CLOSED", "UNKNOWN")
+PUMP_STATES = ("ON", "OFF", "UNKNOWN")
 
 
 class ValidationError(ValueError):
@@ -26,29 +30,61 @@ def _number(data, key, required=True, minimum=0.0):
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValidationError(f"{key} must be a number")
-    if value < minimum:
+    if minimum is not None and value < minimum:
         raise ValidationError(f"{key} cannot be negative")
     return float(value)
 
 
+def _first(data, *keys):
+    """Name of the first key present in data (new name first, legacy alias after)."""
+    for key in keys:
+        if data.get(key) is not None:
+            return key
+    return keys[0]
+
+
 def validate_payload(data):
+    """Board payload (firmware 2.x):
+        {"tap_flow_lpm": 2.1, "return_flow_lpm": 6.4, "pressure": 0.27,
+         "tap_volume_l": 0.07, "return_volume_l": 0.21, "pump_state": "ON",
+         "tank_weight_g": 8150, "rssi": -60, "firmware": "2.0.0"}
+    Required: tap flow and pressure. "flow_rate" / "volume_liters" are still
+    accepted as the old names of tap flow / tap volume."""
     if not isinstance(data, dict):
         raise ValidationError("A JSON object is required")
     clean = {
-        "flow_rate": _number(data, "flow_rate"),
+        "flow_rate": _number(data, _first(data, "tap_flow_lpm", "flow_rate")),
         "pressure": _number(data, "pressure"),
-        "volume_liters": _number(data, "volume_liters", required=False),
+        "volume_liters": _number(data, _first(data, "tap_volume_l", "volume_liters"), required=False),
+        "return_flow_lpm": _number(data, "return_flow_lpm", required=False),
+        "return_volume_l": _number(data, "return_volume_l", required=False),
+        # A load cell can read slightly below zero near empty, so negatives are allowed here.
+        "tank_weight_g": _number(data, "tank_weight_g", required=False, minimum=None),
     }
-    leak = data.get("leak_sensor", False)
-    if not isinstance(leak, bool):
-        raise ValidationError("leak_sensor must be true or false")
-    clean["leak_sensor"] = leak
-    state = data.get("valve_state")
-    if state is not None:
-        if not isinstance(state, str) or state.upper() not in VALVE_STATES:
-            raise ValidationError("valve_state must be OPEN, CLOSED or UNKNOWN")
-        state = state.upper()
-    clean["valve_state"] = state
+    pump = data.get("pump_state")
+    if pump is not None:
+        if not isinstance(pump, str) or pump.upper() not in PUMP_STATES:
+            raise ValidationError("pump_state must be ON, OFF or UNKNOWN")
+        pump = pump.upper()
+    clean["pump_state"] = pump
+    # REMOVED HARDWARE: wetness sensor. The field is ignored if an old board still sends it.
+    # leak = data.get("leak_sensor", False)
+    # if not isinstance(leak, bool):
+    #     raise ValidationError("leak_sensor must be true or false")
+    # clean["leak_sensor"] = leak
+    clean["leak_sensor"] = False
+    # REMOVED HARDWARE: valve. The field is ignored if an old board still sends it.
+    # state = data.get("valve_state")
+    # if state is not None:
+    #     if not isinstance(state, str) or state.upper() not in VALVE_STATES:
+    #         raise ValidationError("valve_state must be OPEN, CLOSED or UNKNOWN")
+    #     state = state.upper()
+    # clean["valve_state"] = state
+    clean["valve_state"] = None
+    reason = data.get("local_stop_reason")
+    if reason is not None and not isinstance(reason, str):
+        raise ValidationError("local_stop_reason must be text")
+    clean["local_stop_reason"] = reason.strip()[:100] if reason else None
     rssi = data.get("rssi")
     clean["rssi"] = rssi if isinstance(rssi, int) and not isinstance(rssi, bool) else None
     fw = data.get("firmware")
@@ -79,6 +115,44 @@ def _volume(device, flow_rate, now, given):
     return max(seconds, 0) / 60.0 * flow_rate
 
 
+HISTORY_WINDOW = timedelta(minutes=10)
+
+
+def _recent_history(device, now):
+    """Readings of the last minutes, newest first (for the pump/tank checks)."""
+    return (Reading.query
+            .with_entities(Reading.recorded_at, Reading.pump_state, Reading.pressure,
+                           Reading.flow_rate, Reading.return_flow_lpm, Reading.tank_weight_g)
+            .filter(Reading.device_id == device.id, Reading.recorded_at >= now - HISTORY_WINDOW)
+            .order_by(Reading.recorded_at.desc(), Reading.id.desc())
+            .limit(400).all())
+
+
+def _condition_for_s(history, now, true_now, predicate):
+    """Seconds a condition has held without interruption, counting this reading.
+    0 if it is false now; otherwise from the oldest reading of the unbroken run."""
+    if not true_now:
+        return 0.0
+    start = now
+    for r in history:
+        if not predicate(r):
+            break
+        start = r.recorded_at
+    return (now - start).total_seconds()
+
+
+def _recent_load_cell_l(device, history):
+    """Volumes (L) of the last two load cell readings, for the median filter."""
+    out = []
+    for r in history:
+        if r.tank_weight_g is not None:
+            out.append(min(max((r.tank_weight_g - device.tank_empty_weight_g) / 1000.0, 0.0),
+                           device.tank_capacity_l))
+            if len(out) == 2:
+                break
+    return out
+
+
 def _cooldown_active(device, alert_type, now):
     minutes = current_app.config["ALERT_COOLDOWN_MINUTES"]
     return db.session.query(Alert.id).filter(
@@ -97,16 +171,49 @@ def process_reading(device, data):
     tz = ZoneInfo(current_app.config["TIMEZONE"])
     local_time = now.replace(tzinfo=timezone.utc).astimezone(tz)
 
-    recent = [p for (p,) in db.session.query(Reading.pressure)
-              .filter(Reading.device_id == device.id)
-              .order_by(Reading.recorded_at.desc()).limit(5)]
-    flowing_since = (_flowing_since(device, now, settings)
-                     if payload["flow_rate"] >= settings.min_flow_lpm else None)
+    pump_off = payload["pump_state"] == "OFF"
+    if pump_off:
+        # Pump stopped: pressure and both flows fall to ~0 by design. Running the leak
+        # rules on that would report every stop as a pressure drop, so they are skipped
+        # (the rules themselves are unchanged; the leak algorithm is reworked in Faz 6).
+        findings = []
+    else:
+        # Pressures recorded while the pump was OFF are not a valid baseline.
+        recent = [p for (p,) in db.session.query(Reading.pressure)
+                  .filter(Reading.device_id == device.id,
+                          or_(Reading.pump_state.is_(None), Reading.pump_state != "OFF"))
+                  .order_by(Reading.recorded_at.desc()).limit(5)]
+        flowing_since = (_flowing_since(device, now, settings)
+                         if payload["flow_rate"] >= settings.min_flow_lpm else None)
+        # flow_rate is the TAP flow (sensor 1). The return line flows all the time
+        # and is not consumption, so it is not fed to the consumption-based rules.
+        findings = detect_leaks(
+            flow_rate=payload["flow_rate"], pressure=payload["pressure"],
+            leak_sensor=payload["leak_sensor"], settings=settings, local_time=local_time,
+            recent_pressures=recent, flowing_since=flowing_since, now=now,
+        )
 
-    findings = detect_leaks(
-        flow_rate=payload["flow_rate"], pressure=payload["pressure"],
-        leak_sensor=payload["leak_sensor"], settings=settings, local_time=local_time,
-        recent_pressures=recent, flowing_since=flowing_since, now=now,
+    leak_findings = findings
+    tap_volume = _volume(device, payload["flow_rate"], now, payload["volume_liters"])
+    return_volume = payload["return_volume_l"]
+    if return_volume is None and payload["return_flow_lpm"] is not None:
+        return_volume = _volume(device, payload["return_flow_lpm"], now, None)
+
+    # Pump and tank checks (Faz 3). Uses the readings of the last few minutes.
+    history = _recent_history(device, now)
+    tank = pump_safety.tank_level(device, payload["tank_weight_g"], tap_volume,
+                                  _recent_load_cell_l(device, history))
+    findings = leak_findings + pump_safety.check(
+        payload["pump_state"], payload["pressure"], payload["flow_rate"], payload["return_flow_lpm"],
+        device, tank,
+        no_pressure_for_s=_condition_for_s(
+            history, now, pump_safety.no_pressure(payload["pump_state"], payload["pressure"],
+                                                  payload["flow_rate"], payload["return_flow_lpm"], device),
+            lambda r: pump_safety.no_pressure(r.pump_state, r.pressure, r.flow_rate, r.return_flow_lpm, device)),
+        pressure_while_off_for_s=_condition_for_s(
+            history, now, pump_safety.pressure_while_off(payload["pump_state"], payload["pressure"], device),
+            lambda r: pump_safety.pressure_while_off(r.pump_state, r.pressure, device)),
+        local_stop_reason=payload["local_stop_reason"],
     )
 
     reading = Reading(
@@ -114,13 +221,24 @@ def process_reading(device, data):
         flow_rate=payload["flow_rate"],
         pressure=payload["pressure"],
         leak_sensor=payload["leak_sensor"],
-        volume_liters=_volume(device, payload["flow_rate"], now, payload["volume_liters"]),
-        valve_state=payload["valve_state"],
-        leak_detected=bool(findings),
+        # Consumption = tap water only (sensor 1). Return-line water goes back to the tank.
+        volume_liters=tap_volume,
+        # valve_state=payload["valve_state"],   # REMOVED HARDWARE: valve
+        leak_detected=bool(leak_findings),
         recorded_at=now,
+        return_flow_lpm=payload["return_flow_lpm"],
+        return_volume_l=return_volume,
+        pump_state=payload["pump_state"],
+        tank_weight_g=payload["tank_weight_g"],
+        tank_volume_l=tank.volume_l,
+        tank_source=tank.source,
     )
     db.session.add(reading)
     db.session.flush()
+
+    if payload["pump_state"]:
+        device.pump_state = payload["pump_state"]
+    device.tank_volume_est_l = tank.estimate_l
 
     new_alerts = []
     for f in findings:
@@ -131,16 +249,22 @@ def process_reading(device, data):
         db.session.add(alert)
         new_alerts.append(alert)
 
-    if payload["valve_state"]:
-        device.valve_state = payload["valve_state"]
+    # REMOVED HARDWARE: valve. Kept as a comment, decision in Faz 8.
+    # if payload["valve_state"]:
+    #     device.valve_state = payload["valve_state"]
+    #
+    # if should_close_valve(findings) and device.auto_shutoff and device.valve_state != "CLOSED":
+    #     current = valve.open_command(device)
+    #     if current is None or current.command != "CLOSE":
+    #         reason = "; ".join(f.message for f in findings if f.severity == "critical")
+    #         valve.queue_command(device, "CLOSE", "AUTO", reason=reason[:255])
+    #
+    # command = valve.deliver_command(device)
 
-    if should_close_valve(findings) and device.auto_shutoff and device.valve_state != "CLOSED":
-        current = valve.open_command(device)
-        if current is None or current.command != "CLOSE":
-            reason = "; ".join(f.message for f in findings if f.severity == "critical")
-            valve.queue_command(device, "CLOSE", "AUTO", reason=reason[:255])
-
-    command = valve.deliver_command(device)
+    reasons = pump_safety.stop_reasons(findings, device)
+    if reasons:
+        pump.stop_automatically(device, "; ".join(reasons))
+    command = pump.deliver_command(device)
 
     device.last_seen_at = now
     if payload["rssi"] is not None:
@@ -152,11 +276,14 @@ def process_reading(device, data):
 
     return {
         "reading_id": reading.id,
-        "leak_detected": bool(findings),
+        "leak_detected": bool(leak_findings),
         "findings": [f.to_dict() for f in findings],
         "new_alert_ids": [a.id for a in new_alerts],
-        "command": valve.command_payload(command),
-        "valve_state": device.valve_state,
+        "command": pump.command_payload(command),
+        # "valve_state": device.valve_state,   # REMOVED HARDWARE: valve
+        "pump_state": device.pump_state,
+        "tank_volume_l": round(tank.volume_l, 3) if tank.volume_l is not None else None,
+        "tank_source": tank.source,
         "next_report_in_s": current_app.config["DEVICE_REPORT_INTERVAL_SECONDS"],
         "processing_ms": round((time.perf_counter() - started) * 1000, 1),
         "server_time": now.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z"),

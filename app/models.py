@@ -17,6 +17,10 @@ def iso(dt):
     return dt.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z") if dt else None
 
 
+def _round(value, digits):
+    return round(value, digits) if value is not None else None
+
+
 def hash_api_key(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
@@ -50,7 +54,8 @@ class User(db.Model):
 
 
 class Device(db.Model):
-    """One ESP32 node with a flow sensor, pressure sensor and valve."""
+    """One ESP32 node: tap flow sensor, return-line flow sensor, pressure sensor,
+    AW500S pump (on/off) and optionally a load cell under the 10 L tank."""
 
     __tablename__ = "devices"
 
@@ -61,13 +66,41 @@ class Device(db.Model):
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     api_key_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
 
-    # Valve
+    # Valve: REMOVED HARDWARE (replaced by the pump). The columns stay because they
+    # are NOT NULL in existing MySQL tables; nothing uses them any more. Decision in Faz 8.
     valve_state = db.Column(db.String(10), default="OPEN", nullable=False)  # OPEN / CLOSED / UNKNOWN
     auto_shutoff = db.Column(db.Boolean, default=True, nullable=False)
 
+    # Pump (AW500S, 2-wire, on/off only). server_default lets the migration add
+    # these NOT NULL columns to tables that already contain rows.
+    pump_state = db.Column(db.String(10), default="UNKNOWN", server_default="UNKNOWN",
+                           nullable=False)  # ON / OFF / UNKNOWN (as last reported by the board)
+    auto_pump_stop = db.Column(db.Boolean, default=True, server_default=db.text("1"), nullable=False)
+    dry_run_protection = db.Column(db.Boolean, default=True, server_default=db.text("1"), nullable=False)
+    dry_run_seconds = db.Column(db.Integer, default=6, server_default="6", nullable=False)
+    # Pump ON but pressure below this (and no flow) = dry run / pump not running.
+    pump_min_pressure_bar = db.Column(db.Float, default=0.05, server_default="0.05", nullable=False)
+    # Pump OFF but pressure still above this = pump did not stop.
+    pump_off_max_pressure_bar = db.Column(db.Float, default=0.08, server_default="0.08", nullable=False)
+    # Flow below this counts as "no flow" for the pump checks (YF-S201 reads 0 below ~1 L/min).
+    no_flow_lpm = db.Column(db.Float, default=0.5, server_default="0.5", nullable=False)
+
+    # Tank (10 L demijohn). Scenario A = estimate, scenario B = load cell.
+    water_destination = db.Column(db.String(10), default="unknown", server_default="unknown",
+                                  nullable=False)  # tank / container / unknown
+    tank_capacity_l = db.Column(db.Float, default=10.0, server_default="10", nullable=False)
+    tank_min_l = db.Column(db.Float, default=1.5, server_default="1.5", nullable=False)
+    tank_level_source = db.Column(db.String(10), default="estimate", server_default="estimate",
+                                  nullable=False)  # estimate / load_cell
+    tank_empty_weight_g = db.Column(db.Float, default=0.0, server_default="0", nullable=False)
+    tank_mismatch_l = db.Column(db.Float, default=1.0, server_default="1", nullable=False)
+    tank_volume_est_l = db.Column(db.Float)  # scenario A running estimate; null = not tracked
+
     # Leak detection settings (per device)
     max_flow_lpm = db.Column(db.Float, default=20.0, nullable=False)
-    min_pressure_bar = db.Column(db.Float, default=1.0, nullable=False)
+    # 0 = LOW_PRESSURE rule off for new devices: the AW500S tops out at ~0.5 bar, so the old
+    # 1.0 bar default warned on every reading. Set a real value after calibration (Faz 5).
+    min_pressure_bar = db.Column(db.Float, default=0.0, nullable=False)
     pressure_drop_percent = db.Column(db.Float, default=30.0, nullable=False)
     continuous_flow_minutes = db.Column(db.Integer, default=30, nullable=False)
     min_flow_lpm = db.Column(db.Float, default=0.2, nullable=False)
@@ -86,9 +119,16 @@ class Device(db.Model):
     owner = db.relationship("User", back_populates="devices")
 
     SETTINGS = (
-        "auto_shutoff", "max_flow_lpm", "min_pressure_bar", "pressure_drop_percent",
+        # "auto_shutoff",   # REMOVED HARDWARE: valve; see auto_pump_stop
+        "max_flow_lpm", "min_pressure_bar", "pressure_drop_percent",
         "continuous_flow_minutes", "min_flow_lpm", "night_start_hour", "night_end_hour",
         "night_flow_lpm", "baseline_daily_liters",
+        # pump
+        "auto_pump_stop", "dry_run_protection", "dry_run_seconds", "pump_min_pressure_bar",
+        "pump_off_max_pressure_bar", "no_flow_lpm",
+        # tank
+        "water_destination", "tank_capacity_l", "tank_min_l", "tank_level_source",
+        "tank_empty_weight_g", "tank_mismatch_l",
     )
 
     @staticmethod
@@ -111,7 +151,9 @@ class Device(db.Model):
             "device_uid": self.device_uid,
             "name": self.name,
             "location": self.location,
-            "valve_state": self.valve_state,
+            # "valve_state": self.valve_state,   # REMOVED HARDWARE: valve
+            "pump_state": self.pump_state,
+            "tank_volume_est_l": self.tank_volume_est_l,
             "online": online,
             "last_seen_at": iso(self.last_seen_at),
             "firmware_version": self.firmware_version,
@@ -127,23 +169,44 @@ class Reading(db.Model):
 
     id = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"), primary_key=True)
     device_id = db.Column(db.Integer, db.ForeignKey("devices.id"), nullable=False)
-    flow_rate = db.Column(db.Float, nullable=False)        # litres per minute
-    pressure = db.Column(db.Float, nullable=False)         # bar
+    flow_rate = db.Column(db.Float, nullable=False)        # TAP flow, litres per minute (sensor 1)
+    pressure = db.Column(db.Float, nullable=False)         # bar, at the pump outlet
+    # Wetness sensor: REMOVED HARDWARE. Column kept (NOT NULL in MySQL), always False. Decision in Faz 8.
     leak_sensor = db.Column(db.Boolean, default=False, nullable=False)
-    volume_liters = db.Column(db.Float, default=0.0, nullable=False)  # water used since previous reading
+    volume_liters = db.Column(db.Float, default=0.0, nullable=False)  # TAP water used since previous reading
+    # Valve: REMOVED HARDWARE. Column kept, no longer written. Decision in Faz 8.
     valve_state = db.Column(db.String(10))
     leak_detected = db.Column(db.Boolean, default=False, nullable=False)
     recorded_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    # Hardware integration (all nullable so old rows stay valid)
+    return_flow_lpm = db.Column(db.Float)      # return line to the tank (sensor 2)
+    return_volume_l = db.Column(db.Float)      # return-line water since previous reading (not consumption)
+    pump_state = db.Column(db.String(10))      # ON / OFF / UNKNOWN as reported by the board
+    tank_weight_g = db.Column(db.Float)        # scenario B: load cell reading
+    tank_volume_l = db.Column(db.Float)        # tank volume used for this reading (measured or estimated)
+    tank_source = db.Column(db.String(10))     # load_cell / estimate / null
+    leak_flow_est_lpm = db.Column(db.Float)    # Faz 6: estimated leak flow
+    leak_volume_est_l = db.Column(db.Float)    # Faz 6: estimated leak volume since previous reading
 
     def to_dict(self):
         return {
             "id": self.id,
             "device_id": self.device_id,
             "flow_rate": self.flow_rate,
+            "tap_flow_lpm": self.flow_rate,
+            "return_flow_lpm": self.return_flow_lpm,
             "pressure": self.pressure,
-            "leak_sensor": self.leak_sensor,
+            # "leak_sensor": self.leak_sensor,   # REMOVED HARDWARE: wetness sensor
             "volume_liters": round(self.volume_liters, 3),
-            "valve_state": self.valve_state,
+            "return_volume_l": _round(self.return_volume_l, 3),
+            # "valve_state": self.valve_state,   # REMOVED HARDWARE: valve
+            "pump_state": self.pump_state,
+            "tank_weight_g": self.tank_weight_g,
+            "tank_volume_l": _round(self.tank_volume_l, 3),
+            "tank_source": self.tank_source,
+            "leak_flow_est_lpm": self.leak_flow_est_lpm,
+            "leak_volume_est_l": _round(self.leak_volume_est_l, 3),
             "leak_detected": self.leak_detected,
             "recorded_at": iso(self.recorded_at),
         }
@@ -183,13 +246,47 @@ class Alert(db.Model):
 
 
 class ValveCommand(db.Model):
-    """A command for the valve. Flow: PENDING -> SENT (delivered to ESP32) -> EXECUTED / FAILED."""
+    """REMOVED HARDWARE (valve). The model stays so old rows can still be read and
+    deleted together with their device. New code uses PumpCommand. Decision in Faz 8.
+
+    A command for the valve. Flow: PENDING -> SENT (delivered to ESP32) -> EXECUTED / FAILED."""
 
     __tablename__ = "valve_commands"
 
     id = db.Column(db.Integer, primary_key=True)
     device_id = db.Column(db.Integer, db.ForeignKey("devices.id"), nullable=False, index=True)
     command = db.Column(db.String(10), nullable=False)  # OPEN / CLOSE
+    source = db.Column(db.String(10), nullable=False)   # AUTO / MANUAL
+    reason = db.Column(db.String(255))
+    status = db.Column(db.String(10), default="PENDING", nullable=False)
+    requested_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    sent_at = db.Column(db.DateTime)
+    executed_at = db.Column(db.DateTime)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "device_id": self.device_id,
+            "command": self.command,
+            "source": self.source,
+            "reason": self.reason,
+            "status": self.status,
+            "created_at": iso(self.created_at),
+            "sent_at": iso(self.sent_at),
+            "executed_at": iso(self.executed_at),
+        }
+
+
+class PumpCommand(db.Model):
+    """A command for the pump (AW500S, on/off).
+    Flow: PENDING -> SENT (delivered to ESP32) -> EXECUTED / FAILED, or SUPERSEDED by a newer command."""
+
+    __tablename__ = "pump_commands"
+
+    id = db.Column(db.Integer, primary_key=True)
+    device_id = db.Column(db.Integer, db.ForeignKey("devices.id"), nullable=False, index=True)
+    command = db.Column(db.String(10), nullable=False)  # ON / OFF
     source = db.Column(db.String(10), nullable=False)   # AUTO / MANUAL
     reason = db.Column(db.String(255))
     status = db.Column(db.String(10), default="PENDING", nullable=False)

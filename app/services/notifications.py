@@ -33,7 +33,8 @@ def _send(app, alert_ids):
                 f"Alert: {alert.message}\n"
                 f"Severity: {alert.severity}\n"
                 f"Time (UTC): {alert.created_at:%Y-%m-%d %H:%M:%S}\n"
-                f"Valve: {alert.device.valve_state}\n\n"
+                # f"Valve: {alert.device.valve_state}\n\n"   # REMOVED HARDWARE: valve
+                f"Pump: {alert.device.pump_state}\n\n"
                 "Open the app to acknowledge this alert.\n"
             )
             try:

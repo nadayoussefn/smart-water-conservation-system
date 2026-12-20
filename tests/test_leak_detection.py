@@ -16,10 +16,15 @@ def test_normal_reading_has_no_findings():
     assert detect_leaks(5, 3.0, False, S, DAY, [3.0, 3.1, 2.9]) == []
 
 
-def test_leak_sensor_is_critical_and_closes_valve():
-    f = detect_leaks(5, 3.0, True, S, DAY)
-    assert types(f) == {"WATER_DETECTED"}
-    assert should_close_valve(f)
+# REMOVED HARDWARE: wetness sensor (rule commented out in leak_detection.py). Decision in Faz 8.
+# def test_leak_sensor_is_critical_and_closes_valve():
+#     f = detect_leaks(5, 3.0, True, S, DAY)
+#     assert types(f) == {"WATER_DETECTED"}
+#     assert should_close_valve(f)
+
+
+def test_leak_sensor_flag_is_ignored():
+    assert detect_leaks(5, 3.0, True, S, DAY, [3.0, 3.1, 2.9]) == []
 
 
 def test_burst_high_flow():
@@ -73,7 +78,7 @@ def test_accuracy_on_labelled_scenarios():
         (0, 3.1, False, NIGHT, None, False),
         (0.1, 3.0, False, NIGHT, None, False),   # sensor noise at night
         (6, 2.7, False, DAY, 20, False),         # long dishwashing
-        (0, 3.0, True, DAY, None, True),         # floor wet
+        # (0, 3.0, True, DAY, None, True),       # floor wet -- REMOVED HARDWARE (wetness sensor)
         (30, 1.2, False, DAY, 1, True),          # burst pipe
         (22, 2.5, False, DAY, 1, True),          # very high flow
         (9, 1.4, False, DAY, 1, True),           # pressure collapse while flowing

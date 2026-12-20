@@ -33,7 +33,7 @@ def test_live_and_new_alerts(client, user, device):
     first = client.get("/api/live?after_alert_id=0", headers=user).get_json()
     assert first["last_alert_id"] == 0 and first["new_alerts"] == []
     post(client, key, flow_rate=5.5)
-    post(client, key, leak_sensor=True)
+    post(client, key, flow_rate=30)  # was leak_sensor=True
     live = client.get("/api/live?after_alert_id=0", headers=user).get_json()
     assert live["devices"][0]["online"] is True
     assert live["devices"][0]["leak_detected"] is True

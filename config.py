@@ -44,6 +44,9 @@ class Config:
     # Do not create a second alert of the same type for a device within this window.
     ALERT_COOLDOWN_MINUTES = int(os.getenv("ALERT_COOLDOWN_MINUTES", 10))
 
+    # Pump electrical power (W) for the energy report. AW500S 24 V: 22 W (datasheet).
+    PUMP_POWER_W = float(os.getenv("PUMP_POWER_W", 22.0))
+
     # Water price used for savings reports (TRY per cubic metre).
     WATER_PRICE_PER_M3 = float(os.getenv("WATER_PRICE_PER_M3", 40.0))
 
