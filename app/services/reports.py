@@ -216,3 +216,35 @@ def chart_series(device_id, range_name="24h"):
         "total_liters": round(sum(p["liters"] for p in points), 2),
         "points": points,
     }
+
+
+def pump_runtime(device, hours=24):
+    """How long the pump ran in the window and the energy it used (from PUMP_POWER_W).
+
+    Each reading reported with pump_state ON counts until the next reading, capped
+    like the volume estimate, so a device that went offline does not add hours."""
+    now = utcnow()
+    start = max(now - timedelta(hours=hours), device.created_at)
+    interval = current_app.config["DEVICE_REPORT_INTERVAL_SECONDS"]
+    cap = max(10, interval * 5)
+    rows = (db.session.query(Reading.recorded_at, Reading.pump_state)
+            .filter(Reading.device_id == device.id, Reading.recorded_at >= start)
+            .order_by(Reading.recorded_at.asc(), Reading.id.asc()).all())
+    seconds = 0.0
+    starts = 0
+    previous = None
+    for (t, state), nxt in zip(rows, rows[1:] + [None]):
+        if state == "ON":
+            if nxt is not None:
+                seconds += min((nxt[0] - t).total_seconds(), cap)
+            if previous != "ON":
+                starts += 1
+        previous = state
+    power = current_app.config["PUMP_POWER_W"]
+    return {
+        "window_hours": hours,
+        "runtime_minutes": round(seconds / 60, 2),
+        "starts": starts,
+        "energy_wh": round(seconds / 3600 * power, 2),
+        "power_w": power,
+    }

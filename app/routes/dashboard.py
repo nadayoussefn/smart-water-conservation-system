@@ -39,7 +39,8 @@ def dashboard():
         "summary": {
             "devices": len(devices),
             "online": sum(1 for c in cards if c["online"]),
-            "valves_closed": sum(1 for d in devices if d.valve_state == "CLOSED"),
+            # "valves_closed": sum(1 for d in devices if d.valve_state == "CLOSED"),  # REMOVED HARDWARE
+            "pumps_running": sum(1 for d in devices if d.pump_state == "ON"),
             "open_alerts": sum(c["open_alerts"] for c in cards),
             "today_liters": liters_since(ids, local_midnight_utc(today)),
             "month_liters": liters_since(ids, local_midnight_utc(today.replace(day=1))),
@@ -71,10 +72,15 @@ def live():
             "id": d.id,
             "name": d.name,
             "online": info["online"],
-            "valve_state": d.valve_state,
+            # "valve_state": d.valve_state,   # REMOVED HARDWARE: valve
+            "pump_state": d.pump_state,
             "last_seen_at": info["last_seen_at"],
             "flow_rate": r.flow_rate if r else None,
+            "tap_flow_lpm": r.flow_rate if r else None,
+            "return_flow_lpm": r.return_flow_lpm if r else None,
             "pressure": r.pressure if r else None,
+            "tank_volume_l": r.tank_volume_l if r else None,
+            "tank_source": r.tank_source if r else None,
             "leak_detected": r.leak_detected if r else False,
             "reading_id": r.id if r else None,
         })

@@ -10,9 +10,13 @@ services:
       - mysql_data:/var/lib/mysql
       - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      # 127.0.0.1 forces a TCP check. With "localhost" mysqladmin uses the Unix
+      # socket and reports healthy while the first-run init server (no TCP
+      # port) is still running, so the API started too early and crashed.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
       interval: 5s
       retries: 20
+      start_period: 30s
     restart: unless-stopped
 
   api:

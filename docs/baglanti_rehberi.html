@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Su düzeneği bağlantı rehberi</title>
+<meta name="claude:search" content="Bir su tasarrufu test düzeneği için adım adım elektrik bağlantı rehberi: ESP32 kartı, iki akış sensörü, basınç sensörü, 24 V pompa ve MOSFET sürücüsü, seviye dönüştürücü ve isteğe bağlı load cell. Büyük bir bağlantı şeması, pin tablosu, malzeme listesi, işaretlenebilir montaj adımları, multimetre kontrolleri ve ölçüm notu formu içerir. Elektronik bilen ama yazılım bilmeyen biri için hazırlanmış bir kablolama kılavuzu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#111111,#f2f2f2);--mute:light-dark(#5c5c5c,#a8a8a8);
+--line:light-dark(#d9d9d9,#2e2e2e);--card:light-dark(#f4f4f4,#1a1a1a);--red:#e4002b;
+--w24:light-dark(#d9480f,#ff8a4c);--w5:light-dark(#e4002b,#ff5c77);--w33:light-dark(#b0127a,#f06fc4);--sig:light-dark(#1d4ed8,#79a7ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-stretch:112%;font-weight:800;margin:0 0 14px;letter-spacing:-.01em}
+h2{font-size:clamp(26px,3.2vw,36px);line-height:1.1;font-stretch:112%;font-weight:800;margin:0 0 18px;border-top:6px solid var(--ink);padding-top:14px}
+h3{font-size:19px;margin:0;line-height:1.3}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:18px;color:var(--mute);max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.rules{list-style:none;margin:0;padding:0;border-top:6px solid var(--red)}
+.rules li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rules b{font-size:40px;line-height:1;font-stretch:112%;color:var(--red)}
+figure{margin:0}
+.scroll{overflow-x:auto}
+.dia{min-width:900px}
+.dia svg{width:100%;height:auto;display:block;color:var(--ink);font-family:Archivo,system-ui,sans-serif}
+figcaption{color:var(--mute);font-size:15px;margin-top:10px;max-width:none}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px}
+.key span{display:inline-flex;align-items:center;gap:6px;font-size:15px}
+.key i{display:inline-block;width:26px;height:4px;border-radius:2px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:4px;padding:6px max(5vw,16px)}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:6px;font-weight:600}
+nav a:hover,nav a:focus-visible{background:var(--card)}
+@media(max-width:900px){nav{position:static}.top{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-size:15.5px}
+th{text-align:left;font-weight:700;border-bottom:3px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;vertical-align:top}
+td:first-child{font-weight:700;white-space:nowrap}
+.pin{font-stretch:112%;font-weight:800;font-size:17px}
+.warn{color:var(--red);font-weight:700}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.step{display:grid;grid-template-columns:clamp(54px,8vw,96px) minmax(0,1fr);gap:clamp(12px,3vw,32px);padding:22px 0;border-bottom:1px solid var(--line)}
+.num{font-size:clamp(40px,6vw,72px);line-height:.9;font-weight:800;font-stretch:112%}
+.step.done .num{color:var(--red)}
+.step ul{margin:8px 0 0;padding-left:20px}
+.step li{margin:4px 0}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+label.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:600}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--red)}
+.test{margin-top:12px;padding:12px 14px;background:var(--card);border-left:4px solid var(--sig)}
+.test b{color:var(--sig)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 40px}
+.bad{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 40px}
+.bad li{padding:12px 0;border-bottom:1px solid var(--line)}
+.bad b{display:block}
+.bad span{color:var(--mute)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px 28px;margin-top:8px}
+form label{display:grid;gap:6px;font-weight:600}
+form small{font-weight:400;color:var(--mute);font-size:14px}
+input[type=text],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--mute);border-radius:6px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:96px;resize:vertical}
+.full{grid-column:1/-1}
+button{font:inherit;font-weight:700;font-size:16px;min-height:44px;padding:10px 20px;border-radius:6px;border:0;background:var(--red);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+#copied{color:var(--mute)}
+footer{color:var(--mute);font-size:15px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap top">
+  <div>
+   <h1>Su düzeneği bağlantı rehberi</h1>
+   <p class="lead">ESP32 kartına iki akış sensörü, bir basınç sensörü, 24 V pompa ve isteğe bağlı load cell bağlamak için adım adım kılavuz. Yazılım bilgisi gerekmez: burada sadece kablolar, parçalar ve multimetreyle yapılacak kontroller var. Kart yazılımı ayrıca yüklenecek.</p>
+  </div>
+  <ol class="rules">
+   <li><b>1</b><span><strong>ESP32 pinleri en fazla 3,3 V'a dayanır.</strong> 5 V ya da 24 V hiçbir GPIO pinine doğrudan değmemeli.</span></li>
+   <li><b>2</b><span><strong>Bütün GND'ler tek noktada buluşur:</strong> güç kaynağının eksi ucunda. Bir GND'den diğerine zincirleme bağlanmaz.</span></li>
+   <li><b>3</b><span><strong>Enerji varken kablo takıp çıkarma.</strong> Her adımdan önce 24 V'u ve USB'yi ayır.</span></li>
+  </ol>
+ </div>
+</header>
+
+<section class="band" style="padding-top:0" aria-label="Bağlantı şeması">
+ <div class="wrap">
+ <figure>
+  <div class="scroll"><div class="dia">
+  <svg viewBox="0 0 1170 750" role="img" aria-label="Bağlantı şeması: 24 V güç kaynağı pompa sürücüsünü ve 5 V düşürücüyü besler; ESP32 GPIO25 pompa sürücüsünü, GPIO27 ve GPIO26 seviye dönüştürücü üzerinden iki akış sensörünü, GPIO34 10 kiloohm direnç üzerinden basınç sensörünü, GPIO32 ve GPIO33 isteğe bağlı HX711 load cell modülünü okur; tüm GND'ler güç kaynağının eksisindeki yıldız noktasında birleşir.">
+   <defs>
+    <g id="gnd"><line x1="0" y1="0" x2="0" y2="10" stroke="currentColor" stroke-width="2"/><line x1="-10" y1="10" x2="10" y2="10" stroke="currentColor" stroke-width="2"/><line x1="-6" y1="15" x2="6" y2="15" stroke="currentColor" stroke-width="2"/><line x1="-2" y1="20" x2="2" y2="20" stroke="currentColor" stroke-width="2"/></g>
+   </defs>
+   <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <!-- 24 V -->
+    <polyline points="210,70 290,70" stroke="var(--w24)" stroke-width="3.5"/>
+    <polyline points="250,70 250,22 700,22 700,64 730,64" stroke="var(--w24)" stroke-width="3.5"/>
+    <!-- GND returns to star -->
+    <polyline points="210,128 226,128 226,236" stroke="currentColor" stroke-width="4"/>
+    <polyline points="290,118 270,118 270,236" stroke="currentColor" stroke-width="2.5"/>
+    <polyline points="730,104 710,104 710,226 336,226 336,236" stroke="currentColor" stroke-width="5"/>
+    <polyline points="470,360 444,360 444,282 200,282 200,244" stroke="currentColor" stroke-width="2.5"/>
+    <line x1="180" y1="240" x2="350" y2="240" stroke="currentColor" stroke-width="8"/>
+    <!-- 5 V -->
+    <polyline points="450,70 458,70 458,320 470,320" stroke="var(--w5)" stroke-width="3"/>
+    <!-- 3.3 V to shifter LV -->
+    <polyline points="470,400 425,400 425,445 400,445" stroke="var(--w33)" stroke-width="2.5"/>
+    <!-- pump -->
+    <polyline points="950,72 1030,72" stroke="var(--w24)" stroke-width="3.5"/>
+    <polyline points="950,128 1030,128" stroke="currentColor" stroke-width="3.5"/>
+    <line x1="990" y1="72" x2="990" y2="94" stroke="currentColor" stroke-width="2"/>
+    <line x1="990" y1="112" x2="990" y2="128" stroke="currentColor" stroke-width="2"/>
+    <!-- GPIO25 to driver IN + pulldown -->
+    <polyline points="690,320 800,320 800,170" stroke="var(--sig)" stroke-width="2.5"/>
+    <polyline points="800,262 830,262" stroke="var(--sig)" stroke-width="2"/>
+    <polyline points="870,262 890,262 890,262" stroke="currentColor" stroke-width="2"/>
+    <polyline points="880,170 880,196" stroke="currentColor" stroke-width="2"/>
+    <!-- flow signals -->
+    <polyline points="200,470 250,470" stroke="var(--sig)" stroke-width="2.5"/>
+    <polyline points="200,550 232,550 232,510 250,510" stroke="var(--sig)" stroke-width="2.5"/>
+    <polyline points="400,470 470,470" stroke="var(--sig)" stroke-width="2.5"/>
+    <polyline points="400,510 470,510" stroke="var(--sig)" stroke-width="2.5"/>
+    <polyline points="250,445 228,445" stroke="var(--w5)" stroke-width="2.5"/>
+    <polyline points="300,595 300,606" stroke="currentColor" stroke-width="2"/>
+    <polyline points="350,595 350,606" stroke="currentColor" stroke-width="2"/>
+    <!-- pressure -->
+    <polyline points="690,470 820,470" stroke="var(--sig)" stroke-width="2.5"/>
+    <polyline points="870,470 960,470" stroke="var(--sig)" stroke-width="2.5"/>
+    <polyline points="760,470 760,500" stroke="currentColor" stroke-width="2"/>
+    <polyline points="760,508 760,522" stroke="currentColor" stroke-width="2"/>
+    <!-- HX711 -->
+    <polyline points="690,520 730,520 730,670 800,670" stroke="var(--sig)" stroke-width="2.5" stroke-dasharray="8 5"/>
+    <polyline points="690,550 715,550 715,695 800,695" stroke="var(--sig)" stroke-width="2.5" stroke-dasharray="8 5"/>
+    <polyline points="800,645 786,645" stroke="var(--w33)" stroke-width="2.5"/>
+    <polyline points="800,718 786,718" stroke="currentColor" stroke-width="2"/>
+    <line x1="960" y1="650" x2="1000" y2="650" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="960" y1="668" x2="1000" y2="668" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="960" y1="686" x2="1000" y2="686" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="960" y1="704" x2="1000" y2="704" stroke="currentColor" stroke-width="1.6"/>
+   </g>
+   <!-- ground symbols -->
+   <use href="#gnd" x="890" y="262"/><use href="#gnd" x="880" y="196"/>
+   <use href="#gnd" x="300" y="606"/><use href="#gnd" x="350" y="606"/>
+   <use href="#gnd" x="760" y="522"/><use href="#gnd" x="786" y="718"/>
+   <!-- junction dots -->
+   <g fill="currentColor"><circle cx="250" cy="70" r="5" fill="var(--w24)"/><circle cx="990" cy="72" r="4.5"/><circle cx="990" cy="128" r="4.5"/><circle cx="800" cy="262" r="4.5" fill="var(--sig)"/><circle cx="760" cy="470" r="4.5" fill="var(--sig)"/></g>
+   <!-- parts -->
+   <g fill="var(--card)" stroke="currentColor" stroke-width="2">
+    <rect x="30" y="44" width="180" height="110" rx="6"/>
+    <rect x="290" y="44" width="160" height="96" rx="6"/>
+    <rect x="730" y="40" width="220" height="130" rx="6"/>
+    <rect x="1030" y="52" width="120" height="96" rx="10"/>
+    <rect x="470" y="290" width="220" height="300" rx="10" stroke-width="2.5"/>
+    <rect x="250" y="425" width="150" height="170" rx="6"/>
+    <rect x="20" y="425" width="180" height="75" rx="6"/>
+    <rect x="20" y="520" width="180" height="75" rx="6"/>
+    <rect x="960" y="430" width="190" height="80" rx="6"/>
+    <rect x="800" y="630" width="160" height="105" rx="6" stroke-dasharray="7 5"/>
+    <rect x="1000" y="630" width="150" height="95" rx="6" stroke-dasharray="7 5"/>
+    <rect x="560" y="584" width="40" height="14" rx="2"/>
+    <rect x="830" y="254" width="40" height="16" rx="2"/>
+    <rect x="820" y="462" width="50" height="16" rx="2"/>
+    <circle cx="1090" cy="100" r="28"/>
+   </g>
+   <!-- diode + cap symbols -->
+   <polygon points="980,112 1000,112 990,94" fill="currentColor"/>
+   <line x1="979" y1="94" x2="1001" y2="94" stroke="currentColor" stroke-width="3"/>
+   <line x1="746" y1="500" x2="774" y2="500" stroke="currentColor" stroke-width="3"/>
+   <line x1="746" y1="508" x2="774" y2="508" stroke="currentColor" stroke-width="3"/>
+   <!-- terminals -->
+   <g fill="var(--bg)" stroke="currentColor" stroke-width="2">
+    <circle cx="210" cy="70" r="5"/><circle cx="210" cy="128" r="5"/>
+    <circle cx="290" cy="70" r="5"/><circle cx="290" cy="118" r="5"/><circle cx="450" cy="70" r="5"/><circle cx="450" cy="118" r="5"/>
+    <circle cx="730" cy="64" r="5"/><circle cx="730" cy="104" r="5"/><circle cx="950" cy="72" r="5"/><circle cx="950" cy="128" r="5"/><circle cx="800" cy="170" r="5"/><circle cx="880" cy="170" r="5"/>
+    <circle cx="1030" cy="72" r="5"/><circle cx="1030" cy="128" r="5"/>
+    <circle cx="470" cy="320" r="5"/><circle cx="470" cy="360" r="5"/><circle cx="470" cy="400" r="5"/><circle cx="470" cy="470" r="5"/><circle cx="470" cy="510" r="5"/>
+    <circle cx="690" cy="320" r="5"/><circle cx="690" cy="470" r="5"/><circle cx="690" cy="520" r="5"/><circle cx="690" cy="550" r="5"/>
+    <circle cx="250" cy="445" r="4"/><circle cx="250" cy="470" r="4"/><circle cx="250" cy="510" r="4"/><circle cx="400" cy="445" r="4"/><circle cx="400" cy="470" r="4"/><circle cx="400" cy="510" r="4"/><circle cx="300" cy="595" r="4"/><circle cx="350" cy="595" r="4"/>
+    <circle cx="200" cy="470" r="4"/><circle cx="200" cy="550" r="4"/><circle cx="960" cy="470" r="4"/>
+    <circle cx="800" cy="645" r="4"/><circle cx="800" cy="670" r="4"/><circle cx="800" cy="695" r="4"/><circle cx="800" cy="718" r="4"/>
+   </g>
+   <!-- text -->
+   <g fill="currentColor" font-size="14" text-anchor="middle">
+    <text x="120" y="88" font-size="16" font-weight="800">24 V güç kaynağı</text>
+    <text x="120" y="110">en az 2 A</text>
+    <text x="196" y="75" text-anchor="end" font-weight="800">+</text><text x="196" y="133" text-anchor="end" font-weight="800">−</text>
+    <text x="370" y="84" font-size="16" font-weight="800">24 V → 5 V</text>
+    <text x="370" y="106">düşürücü, en az 1 A</text>
+    <text x="304" y="66" text-anchor="start" font-size="12">IN+</text><text x="304" y="130" text-anchor="start" font-size="12">IN−</text>
+    <text x="436" y="66" text-anchor="end" font-size="12">OUT+</text><text x="436" y="130" text-anchor="end" font-size="12">OUT−</text>
+    <text x="480" y="16" fill="var(--w24)" font-weight="700">24 V</text>
+    <text x="835" y="78" font-size="15" font-weight="800">Pompa sürücüsü</text>
+    <text x="835" y="98">MOSFET modülü</text>
+    <text x="835" y="130" font-size="13">(D4184 tipi)</text>
+    <text x="698" y="152" text-anchor="end" font-size="13">470 µF: VIN+ ↔ VIN− arası</text>
+    <text x="742" y="68" text-anchor="start" font-size="12">VIN+</text><text x="742" y="108" text-anchor="start" font-size="12">VIN−</text>
+    <text x="938" y="76" text-anchor="end" font-size="12">OUT+</text><text x="938" y="132" text-anchor="end" font-size="12">OUT−</text>
+    <text x="800" y="162" font-size="12">IN</text><text x="880" y="162" font-size="12">GND</text>
+    <text x="1090" y="107" font-size="20" font-weight="800">M</text>
+    <text x="1044" y="76" text-anchor="start" font-weight="800">+</text><text x="1044" y="133" text-anchor="start" font-weight="800">−</text>
+    <text x="1090" y="170" font-weight="800">AW500S pompa</text>
+    <text x="1090" y="188">24 V · 0,92 A</text>
+    <text x="1012" y="196" text-anchor="end" font-size="13">flyback diyot</text>
+    <text x="1012" y="213" text-anchor="end" font-size="13">çizgili uç + tarafa</text>
+    <text x="850" y="248" font-size="13">10 kΩ</text>
+    <text x="520" y="219" font-size="13">pompa akımının dönüşü: kalın kablo</text>
+    <text x="172" y="236" text-anchor="end" font-size="13" font-weight="700">GND yıldız</text>
+    <text x="172" y="253" text-anchor="end" font-size="13" font-weight="700">noktası</text>
+    <text x="464" y="160" text-anchor="start" fill="var(--w5)" font-weight="700">5 V</text>
+    <text x="580" y="432" font-size="18" font-weight="800">ESP32 DevKit</text>
+    <text x="580" y="454">WROOM-32</text>
+    <text x="580" y="616" font-size="13">USB: bilgisayar</text>
+    <g text-anchor="start" font-weight="700" font-size="13"><text x="480" y="325">5V / VIN</text><text x="480" y="365">GND</text><text x="480" y="405">3V3</text><text x="480" y="475">GPIO27</text><text x="480" y="515">GPIO26</text></g>
+    <g text-anchor="end" font-weight="700" font-size="13"><text x="680" y="325">GPIO25</text><text x="680" y="475">GPIO34</text><text x="680" y="525">GPIO32</text><text x="680" y="555">GPIO33</text></g>
+    <text x="720" y="312" text-anchor="start" font-size="13" fill="var(--sig)">pompa aç/kapa</text>
+    <g text-anchor="start" font-size="12"><text x="257" y="449">HV</text><text x="257" y="474">HV1</text><text x="257" y="514">HV2</text></g>
+    <g text-anchor="end" font-size="12"><text x="393" y="449">LV</text><text x="393" y="474">LV1</text><text x="393" y="514">LV2</text></g>
+    <text x="300" y="588" font-size="12">GND</text><text x="350" y="588" font-size="12">GND</text>
+    <text x="325" y="545" font-weight="800">BSS138</text>
+    <text x="325" y="564" font-size="13">seviye dönüştürücü</text>
+    <text x="222" y="449" text-anchor="end" fill="var(--w5)" font-weight="700" font-size="13">5 V</text>
+    <text x="432" y="396" text-anchor="start" fill="var(--w33)" font-weight="700" font-size="13">3,3 V</text>
+    <text x="110" y="450" font-weight="800">Akış sensörü 1</text>
+    <text x="110" y="470" font-size="13">musluk hattı · YF-S201</text>
+    <text x="110" y="489" font-size="13">kırmızı 5 V · siyah GND</text>
+    <text x="110" y="545" font-weight="800">Akış sensörü 2</text>
+    <text x="110" y="565" font-size="13">dönüş hattı · YF-S201</text>
+    <text x="110" y="584" font-size="13">kırmızı 5 V · siyah GND</text>
+    <text x="225" y="463" font-size="12" fill="var(--sig)">sarı</text>
+    <text x="216" y="543" font-size="12" fill="var(--sig)">sarı</text>
+    <text x="1055" y="458" font-weight="800">Basınç sensörü</text>
+    <text x="1055" y="478" font-size="13">0–1,2 MPa · 0,5–4,5 V</text>
+    <text x="1055" y="498" font-size="13">kırmızı 5 V · siyah GND</text>
+    <text x="845" y="456" font-size="13">10 kΩ</text>
+    <text x="915" y="462" font-size="12" fill="var(--sig)">sarı</text>
+    <text x="782" y="509" text-anchor="start" font-size="13">100 nF</text>
+    <g text-anchor="start" font-size="12"><text x="808" y="649">VCC</text><text x="808" y="674">DT</text><text x="808" y="699">SCK</text><text x="808" y="722">GND</text></g>
+    <g text-anchor="end" font-size="12"><text x="953" y="654">E+</text><text x="953" y="672">E−</text><text x="953" y="690">A+</text><text x="953" y="708">A−</text></g>
+    <text x="880" y="678" font-weight="800">HX711</text>
+    <text x="880" y="698" font-size="13">isteğe bağlı</text>
+    <text x="780" y="640" text-anchor="end" fill="var(--w33)" font-weight="700" font-size="13">3,3 V</text>
+    <text x="1075" y="666" font-weight="800">Load cell</text>
+    <text x="1075" y="686" font-size="13">depo altında</text>
+    <text x="1075" y="706" font-size="13">isteğe bağlı</text>
+   </g>
+  </svg>
+  </div></div>
+  <figcaption>
+   Toprak işareti (üç kısa çizgi) olan her uç ESP32'nin GND pinine gider; ESP32'nin GND'si de tek kabloyla yıldız noktasına. Kesik çizgili parçalar isteğe bağlı (depo altına load cell konursa). Telefonda şemayı yana kaydırabilirsin.
+   <span class="key"><span><i style="background:var(--w24)"></i>24 V</span><span><i style="background:var(--w5)"></i>5 V</span><span><i style="background:var(--w33)"></i>3,3 V</span><span><i style="background:var(--sig)"></i>sinyal</span><span><i style="background:var(--ink)"></i>GND</span></span>
+  </figcaption>
+ </figure>
+ </div>
+</section>
+
+<nav aria-label="Bölümler"><div class="scroll">
+ <a href="#malzemeler">Malzemeler</a><a href="#pinler">Pin tablosu</a><a href="#adimlar">Montaj adımları</a><a href="#olcumler">Ölçüm notları</a><a href="#hatalar">Sık yapılan hatalar</a>
+</div></nav>
+
+<section class="band" id="malzemeler">
+ <div class="wrap">
+  <h2>Malzemeler</h2>
+  <p><span class="warn">⚠</span> işaretli parçalar henüz kesinleşmedi; alırken nottaki özelliğe bak.</p>
+  <table class="stack">
+   <thead><tr><th>Parça</th><th>Adet</th><th>Not</th></tr></thead>
+   <tbody>
+    <tr><td>ESP32 DevKit (ESP32-WROOM-32)</td><td>1</td><td>30 ya da 38 pinli olabilir, ikisinde de bu pinler var. ESP32-C3 / S3 gibi başka bir kartsa bu şema geçerli değil.</td></tr>
+    <tr><td>YF-S201 akış sensörü</td><td>2</td><td>Biri musluk hattına, biri dönüş hattına. Gövdedeki ok suyun akış yönünde olmalı.</td></tr>
+    <tr><td>Basınç sensörü</td><td>1</td><td>5 V beslemeli, 0,5–4,5 V çıkışlı, 0–1,2 MPa. Pompa çıkışına, ilk ayrımdan önce.</td></tr>
+    <tr><td>AW500S pompa</td><td>1</td><td>24 V, 0,92 A, 22 W, 2 kablolu (sadece aç/kapa).</td></tr>
+    <tr><td>MOSFET sürücü modülü <span class="warn">⚠</span></td><td>1</td><td>D4184 / AOD4184 tipi, en az 24 V 2 A. Girişi 3,3 V ile tetiklenebilmeli ("3–20 V trigger" gibi). Optokuplörlü olanı tercih edilir.</td></tr>
+    <tr><td>24 V güç kaynağı</td><td>1</td><td>En az 2 A (pompanın kalkış akımı için pay).</td></tr>
+    <tr><td>24 V → 5 V düşürücü</td><td>1</td><td>LM2596 / MP1584 tipi, en az 1 A.</td></tr>
+    <tr><td>BSS138 seviye dönüştürücü</td><td>1</td><td>4 kanallı modül; iki kanalı iki akış sensörüne yeter.</td></tr>
+    <tr><td>Schottky diyot 1N5819 veya SS34</td><td>1</td><td>Pompa için flyback diyot. Sürücü modülünde zaten varsa gerekmez.</td></tr>
+    <tr><td>470 µF elektrolitik kondansatör</td><td>1</td><td>En az 35 V. Pompa kalkarken 24 V hattını destekler.</td></tr>
+    <tr><td>10 kΩ direnç</td><td>2</td><td>Biri pompa sürücüsünün girişinde, biri basınç sinyalinde.</td></tr>
+    <tr><td>100 nF seramik kondansatör</td><td>1</td><td>Üstünde "104" yazar. Basınç sinyalindeki gürültüyü süzer.</td></tr>
+    <tr><td>BAT85 Schottky diyot</td><td>1</td><td>İsteğe bağlı, basınç girişine ek koruma.</td></tr>
+    <tr><td>HX711 + load cell <span class="warn">⚠</span></td><td>1</td><td>İsteğe bağlı. Dolu damacana ~10,5 kg olduğu için 20 kg'lık tek bar load cell uygun.</td></tr>
+    <tr><td>Klemens / WAGO, kablolar</td><td>—</td><td>Yıldız GND noktası için bir klemens. Pompa kabloları en az 0,5 mm², sinyal kabloları ince olabilir.</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+
+<section class="band" id="pinler" style="background:var(--card)">
+ <div class="wrap">
+  <h2>Pin tablosu</h2>
+  <p>Pin adları kartın üstünde "D27", "IO27" ya da sadece "27" şeklinde yazar; hepsi aynı pin. Bu pinler bilerek seçildi, değiştirme: değişirse yazılımın da değişmesi gerekir.</p>
+  <table class="stack">
+   <thead><tr><th>ESP32 pini</th><th>Nereye bağlanır</th><th>Ne taşır</th><th>Pindeki gerilim</th></tr></thead>
+   <tbody>
+    <tr><td class="pin">GPIO27</td><td>Seviye dönüştürücü LV1 (karşısı HV1 → akış sensörü 1 sarı)</td><td>Musluk akışının darbeleri</td><td>0 / 3,3 V</td></tr>
+    <tr><td class="pin">GPIO26</td><td>Seviye dönüştürücü LV2 (karşısı HV2 → akış sensörü 2 sarı)</td><td>Dönüş akışının darbeleri</td><td>0 / 3,3 V</td></tr>
+    <tr><td class="pin">GPIO34</td><td>10 kΩ direnç → basınç sensörü sarı; pinle GND arasında 100 nF</td><td>Basınç (analog)</td><td>0,5–0,7 V</td></tr>
+    <tr><td class="pin">GPIO25</td><td>Pompa sürücüsü IN; IN ile GND arasında 10 kΩ</td><td>Pompa aç (3,3 V) / kapa (0 V)</td><td>0 / 3,3 V</td></tr>
+    <tr><td class="pin">GPIO32</td><td>HX711 DT (isteğe bağlı)</td><td>Ağırlık verisi</td><td>0 / 3,3 V</td></tr>
+    <tr><td class="pin">GPIO33</td><td>HX711 SCK (isteğe bağlı)</td><td>Ağırlık saat sinyali</td><td>0 / 3,3 V</td></tr>
+    <tr><td class="pin">3V3</td><td>Seviye dönüştürücü LV; HX711 VCC</td><td>3,3 V çıkış (kart üretir)</td><td>3,3 V</td></tr>
+    <tr><td class="pin">5V / VIN</td><td>Düşürücünün 5 V çıkışı</td><td>Kartın beslemesi</td><td>5 V</td></tr>
+    <tr><td class="pin">GND</td><td>Yıldız noktası (tek kablo) + sensörlerin GND'leri</td><td>Ortak eksi</td><td>0 V</td></tr>
+   </tbody>
+  </table>
+  <p style="margin-top:16px"><strong>Dokunma:</strong> GPIO 0, 2, 5, 12, 15 (kartın açılışını etkiler), 6–11 (kartın belleğine bağlı), 1 ve 3 (USB bağlantısı). Bunlara hiçbir şey bağlanmayacak.</p>
+ </div>
+</section>
+
+<section class="band" id="adimlar">
+ <div class="wrap">
+  <h2>Montaj adımları</h2>
+  <p>Sırayla git. ESP32 en son bağlanıyor: önce her parçayı tek başına ölçüp doğruluyoruz, böylece bir hata kartı yakmadan yakalanıyor. Biten adımı işaretle; işaretler bu tarayıcıda saklanır.</p>
+  <ol class="steps">
+   <li class="step" id="s1"><div class="num">1</div><div>
+    <div class="head"><h3>5 V düşürücüyü ayarla</h3><label class="chk"><input type="checkbox" id="st1"> Bitti</label></div>
+    <ul>
+     <li>Düşürücünün IN+ / IN− uçlarını 24 V kaynağa bağla. Çıkışa henüz hiçbir şey bağlama.</li>
+     <li>Çıkışı multimetreyle ölçerek trimpotu çevir, <strong>5,0–5,1 V</strong> yap. Sabit 5 V'luk modülse sadece ölç.</li>
+    </ul>
+    <div class="test"><b>Kontrol:</b> OUT+ ile OUT− arası 5,0–5,1 V. Bu değeri aşağıdaki ölçüm notlarına yaz.</div>
+   </div></li>
+   <li class="step" id="s2"><div class="num">2</div><div>
+    <div class="head"><h3>GND yıldız noktasını kur</h3><label class="chk"><input type="checkbox" id="st2"> Bitti</label></div>
+    <ul>
+     <li>24 V kaynağın eksi ucuna bir klemens / WAGO koy. Bu nokta bütün GND'lerin buluştuğu tek yer.</li>
+     <li>Buraya <strong>ayrı ayrı</strong> üç kablo gelecek: pompa sürücüsünün VIN− (kalın), düşürücünün GND'si, ESP32'nin GND'si.</li>
+     <li>Neden: pompa ~1 A çekiyor. Bu akım ESP32'nin GND kablosundan geçerse basınç ölçümü kayar (1 mV ≈ 0,003 bar).</li>
+    </ul>
+   </div></li>
+   <li class="step" id="s3"><div class="num">3</div><div>
+    <div class="head"><h3>Pompa ve sürücüyü bağla</h3><label class="chk"><input type="checkbox" id="st3"> Bitti</label></div>
+    <ul>
+     <li>24 V + → sürücü <strong>VIN+</strong>. Sürücü <strong>VIN−</strong> → yıldız noktası (kalın kablo).</li>
+     <li>Sürücü <strong>OUT+</strong> → pompanın + ucu, <strong>OUT−</strong> → pompanın − ucu. <span class="warn">⚠</span> Pompanın kablo renklerini etiketinden doğrula (genelde kırmızı +, siyah −).</li>
+     <li><strong>Flyback diyot</strong> pompanın iki ucu arasına: çizgili uç (katot) pompanın <strong>+</strong> ucuna. Ters takılırsa pompa açıldığı an kısa devre olur.</li>
+     <li><strong>470 µF</strong>: VIN+ ile VIN− arasına. Uzun bacak (+) VIN+'ya, gövdedeki şeritli taraf (−) VIN−'ye.</li>
+     <li>Sürücünün sinyal ucu (IN / TRIG / PWM) ileride GPIO25'e, sinyal GND'si ESP32 GND'sine gidecek. Şimdiden <strong>IN ile sinyal GND'si arasına 10 kΩ</strong> tak. Bu direnç, ESP32 açılırken pin boşta kaldığında pompanın kendiliğinden çalışmasını önler.</li>
+    </ul>
+    <div class="test"><b>Kontrol (ESP32 yokken):</b> 24 V'u ver. IN boştayken (sadece 10 kΩ ile GND'ye bağlı) pompa <strong>dönmemeli</strong>. IN'e kısa süre 3,3 V verince (ESP32'nin 3V3 pininden ya da ayarlı kaynaktan) <strong>dönmeli</strong>. Tersi oluyorsa sorun değil, ölçüm notlarına yaz: yazılımda tek bir ayar değişir.</div>
+   </div></li>
+   <li class="step" id="s4"><div class="num">4</div><div>
+    <div class="head"><h3>Akış sensörleri ve seviye dönüştürücü</h3><label class="chk"><input type="checkbox" id="st4"> Bitti</label></div>
+    <ul>
+     <li>Sensörün <strong>sarı kablosu ESP32'ye doğrudan takılmaz</strong>. Datasheet'e göre sensör 5 V ile beslenince sinyal 4,5–4,7 V'a çıkıyor; ESP32 pini bunu kaldırmaz.</li>
+     <li>Dönüştürücü: <strong>HV</strong> → 5 V, <strong>LV</strong> → ESP32 3V3, iki <strong>GND</strong> → GND.</li>
+     <li>Akış 1 (musluk): kırmızı → 5 V, siyah → GND, sarı → <strong>HV1</strong>. <strong>LV1</strong> ileride GPIO27'ye.</li>
+     <li>Akış 2 (dönüş): kırmızı → 5 V, siyah → GND, sarı → <strong>HV2</strong>. <strong>LV2</strong> ileride GPIO26'ya.</li>
+     <li>Sinyal kablolarını kısa tut ve pompa / 24 V kablolarından uzak geçir.</li>
+    </ul>
+    <div class="test"><b>Kontrol (ESP32 yokken):</b> 5 V'u ver. Önce HV1'i, sonra LV1'i ölç. Turbini üfleyerek ya da suyla yavaşça çevirirken HV1 0 ile ~4,7 V arasında, <strong>LV1 0 ile ~3,3 V arasında</strong> gidip gelmeli. LV tarafı 3,6 V'u asla geçmemeli. Aynısını 2. sensör için yap.</div>
+   </div></li>
+   <li class="step" id="s5"><div class="num">5</div><div>
+    <div class="head"><h3>Basınç sensörü</h3><label class="chk"><input type="checkbox" id="st5"> Bitti</label></div>
+    <ul>
+     <li>Kırmızı → 5 V. Siyah → GND, ama <strong>ESP32'nin GND pinine, kısa bir kabloyla</strong>. <span class="warn">⚠</span> Kablo renkleri sensöre göre değişebilir, etiketine bak.</li>
+     <li>Sarı → <strong>10 kΩ</strong> → GPIO34. GPIO34 ile GND arasına <strong>100 nF</strong>. İkisini de ESP32'ye yakın yerleştir.</li>
+     <li>İsteğe bağlı: GPIO34 ile 3V3 arasına BAT85 diyot (çizgili uç 3V3 tarafına). Sensör arıza verip 5 V'a çıkarsa pini korur.</li>
+     <li>Gerilim bölücü konmuyor, bilerek: bu pompa en fazla ~0,5 bar basıyor, sensör de en fazla ~0,67 V veriyor.</li>
+    </ul>
+    <div class="test"><b>Kontrol:</b> Pompa kapalıyken sarı kablo ile GND arası <strong>~0,5 V</strong>. Pompa çalışırken (musluklar kapalı) 0,5–0,7 V arası. <strong>0,95 V'u geçmemeli.</strong> Değerleri ölçüm notlarına yaz.</div>
+   </div></li>
+   <li class="step" id="s6"><div class="num">6</div><div>
+    <div class="head"><h3>Load cell (sadece kullanılacaksa)</h3><label class="chk"><input type="checkbox" id="st6"> Bitti</label></div>
+    <ul>
+     <li>HX711: <strong>VCC → 3V3</strong> (5 V değil, yoksa veri ucu 5 V olur), GND → GND, DT → GPIO32, SCK → GPIO33.</li>
+     <li>Load cell'in 4 kablosu → E+, E−, A+, A−. <span class="warn">⚠</span> Renkler modele göre değişir; çoğunda kırmızı E+, siyah E−, yeşil A+, beyaz A−.</li>
+     <li>İleride ağırlık eksi okunursa A+ ile A−'nin yerini değiştirmek yeterli.</li>
+    </ul>
+   </div></li>
+   <li class="step" id="s7"><div class="num">7</div><div>
+    <div class="head"><h3>ESP32'yi bağla ve son kontrol</h3><label class="chk"><input type="checkbox" id="st7"> Bitti</label></div>
+    <ul>
+     <li><strong>Önce enerji yokken</strong> multimetreyi direnç/süreklilik konumuna al: 5 V ile GND arası kısa devre olmamalı, 24 V ile GND arası kısa devre olmamalı, 24 V hiçbir ESP32 pinine değmemeli.</li>
+     <li>Kablolar: 5V/VIN → düşürücünün 5 V'u, GND → yıldız noktası, sonra tablodaki sinyal kabloları (GPIO27, 26, 34, 25 ve kullanılıyorsa 32, 33).</li>
+     <li>Kartı bilgisayara USB ile takarken harici 5 V da bağlıysa çoğu kartta sorun olmaz <span class="warn">⚠</span>. Emin değilsen yazılım yüklenirken düşürücünün 5 V kablosunu ayır.</li>
+    </ul>
+    <div class="test"><b>Kontrol:</b> İlk enerjide pompa <strong>çalışmamalı</strong>: yazılım pompayı kapalı başlatır ve ancak uygulamadan komut gelince açar. Yazılım yükleme ve testleri projeyi yürüten arkadaşın yapacak; sen ölçüm notlarını ona gönder.</div>
+   </div></li>
+  </ol>
+ </div>
+</section>
+
+<section class="band" id="olcumler" style="background:var(--card)">
+ <div class="wrap">
+  <h2>Ölçüm notları</h2>
+  <p>Ölçtüğün değerleri buraya yaz, sonra <strong>Kopyala</strong> ile metni alıp gönder. Yazdıkların bu tarayıcıda saklanır.</p>
+  <form id="f" autocomplete="off">
+   <label>Kart modeli <small>Kartın üstünde yazan, ör. ESP32-WROOM-32 DevKit V1</small><input type="text" id="board"></label>
+   <label>Düşürücü çıkışı (V) <small>Adım 1</small><input type="text" id="buck" inputmode="decimal"></label>
+   <label>Akış sensörü HV tarafı en yüksek (V) <small>Adım 4, sensörün kendi sinyali</small><input type="text" id="hv" inputmode="decimal"></label>
+   <label>Seviye dönüştürücü LV tarafı en yüksek (V) <small>Adım 4, ESP32'ye gidecek sinyal</small><input type="text" id="lv" inputmode="decimal"></label>
+   <label>Basınç sinyali, pompa kapalı (V) <small>Adım 5</small><input type="text" id="p0" inputmode="decimal"></label>
+   <label>Basınç sinyali, pompa açık, musluklar kapalı (V) <small>Adım 5</small><input type="text" id="p1" inputmode="decimal"></label>
+   <label>Pompa sürücüsünün davranışı <small>Adım 3</small>
+    <select id="drv"><option value="">Test edilmedi</option><option>IN'e 3,3 V verince pompa dönüyor (normal)</option><option>IN'e 3,3 V verince pompa duruyor (ters)</option><option>Pompa hiç dönmedi</option></select></label>
+   <label>Sürücü modülünün adı / modeli <small>Üstünde ya da satın alma sayfasında yazan</small><input type="text" id="drvname"></label>
+   <label>Load cell <small>Kullanılıyorsa modeli ve kapasitesi</small><input type="text" id="lc"></label>
+   <label class="full">Notlar <small>Beklenmeyen bir şey, değişen kablo rengi, eksik parça…</small><textarea id="notes"></textarea></label>
+   <div class="row full"><button type="button" id="copy">Kopyala</button><button type="button" class="ghost" id="clear">Formu temizle</button><span id="copied" aria-live="polite"></span></div>
+   <textarea id="out" class="full" readonly hidden aria-label="Kopyalanacak metin"></textarea>
+  </form>
+ </div>
+</section>
+
+<section class="band" id="hatalar">
+ <div class="wrap">
+  <h2>Sık yapılan hatalar</h2>
+  <ul class="bad">
+   <li><b>Akış sensörünün sarı kablosunu doğrudan ESP32'ye takmak</b><span>Pin 4,5 V'tan fazlasını görür; zamanla ya da hemen bozulur.</span></li>
+   <li><b>24 V'un bir ESP32 pinine değmesi</b><span>Kart anında yanar. Klemenslerde açıkta tel ucu bırakma.</span></li>
+   <li><b>Flyback diyotu ters takmak</b><span>Pompa açıldığı an 24 V kısa devre olur; diyot ya da sürücü yanar.</span></li>
+   <li><b>Elektrolitik kondansatörü ters takmak</b><span>Isınır, şişer, patlayabilir. Şeritli taraf eksi.</span></li>
+   <li><b>GND'leri zincirleme bağlamak</b><span>Pompa çalışınca basınç olduğundan farklı görünür. Hepsi yıldız noktasında buluşmalı.</span></li>
+   <li><b>HX711'i 5 V'tan beslemek</b><span>Veri ucu 5 V olur ve ESP32 pinini zorlar. 3V3'ten besle.</span></li>
+   <li><b>Pompa sürücüsünde 10 kΩ'u unutmak</b><span>ESP32 açılırken pompa bir an kendiliğinden çalışabilir.</span></li>
+   <li><b>GPIO 12'ye bir şey bağlamak</b><span>Açılışta HIGH görürse kart hiç açılmaz. 0, 2, 5, 15 de açılışı etkiler.</span></li>
+  </ul>
+ </div>
+</section>
+
+<footer class="band" style="padding-top:0">
+ <div class="wrap"><p>Daha teknik ayrıntılar (neden bu pinler, kalibrasyon, korumalar) projedeki <code>docs/WIRING.md</code> dosyasında.</p></div>
+</footer>
+
+<script>
+{
+const KEY='swcs-baglanti-v1';
+const ids=['board','buck','hv','lv','p0','p1','drv','drvname','lc','notes','st1','st2','st3','st4','st5','st6','st7'];
+const $=i=>document.getElementById(i);
+const val=e=>e.type==='checkbox'?e.checked:e.value;
+let saved={};
+try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){saved={}}
+for(const i of ids){const e=$(i);if(!e||!(i in saved))continue;if(e.type==='checkbox')e.checked=!!saved[i];else e.value=saved[i]}
+const mark=()=>{for(let n=1;n<=7;n++){const c=$('st'+n);c.closest('.step').classList.toggle('done',c.checked)}};
+const save=()=>{const d={};for(const i of ids)d[i]=val($(i));try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}mark()};
+document.addEventListener('input',save);document.addEventListener('change',save);
+mark();
+const lines=[['Kart modeli','board'],['Düşürücü çıkışı (V)','buck'],['Akış HV en yüksek (V)','hv'],['Akış LV en yüksek (V)','lv'],['Basınç, pompa kapalı (V)','p0'],['Basınç, pompa açık (V)','p1'],['Pompa sürücüsü','drv'],['Sürücü modeli','drvname'],['Load cell','lc'],['Notlar','notes']];
+const text=()=>{const done=[];for(let n=1;n<=7;n++)if($('st'+n).checked)done.push(n);
+ return 'Su düzeneği bağlantı ölçümleri\n'+lines.map(([l,i])=>l+': '+($(i).value.trim()||($(i).tagName==='SELECT'?'test edilmedi':'-'))).join('\n')+'\nBiten adımlar: '+(done.join(', ')||'-')};
+$('copy').addEventListener('click',async()=>{const t=text(),o=$('out');o.value=t;
+ try{await navigator.clipboard.writeText(t);o.hidden=true;$('copied').textContent='Kopyalandı.'}
+ catch(e){o.hidden=false;o.rows=12;o.focus();o.select();$('copied').textContent='Kopyalanamadı; aşağıdaki metni seçip kopyala.'}});
+$('clear').addEventListener('click',()=>{for(const i of ids.slice(0,10))$(i).value='';$('out').hidden=true;$('copied').textContent='';save()});
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

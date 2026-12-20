@@ -192,17 +192,22 @@ turn emails off with `PATCH /api/auth/me {"notify_email": false}`.
 
 ```bash
 # 1. register + add a device (copy the api_key), then:
-python tools/simulate_esp32.py --key swk_xxx --scenario burst   # or normal | leak | night
+python tools/simulate_esp32.py --key swk_xxx --scenario leak   # or normal | tap_use | leak_with_tap | dry_run | pump_fail | load_cell_fault
+python tools/simulate_esp32.py --offline --scenario dry_run --load-cell   # physics only, no server
 ```
+
+The simulator models the test rig (AW500S pump curve, two flow sensors, 10 L tank).
+The old random simulator (firmware 1.x, valve) is kept as `tools/simulate_esp32_legacy.py`.
 
 ## 10. ESP32 firmware
 
-`esp32/smart_water_node/smart_water_node.ino` is a working starting point for the
-hardware team: reads the flow sensor by interrupt, pressure by ADC and the leak
-sensor, posts JSON every 2 s, executes and acknowledges valve commands, and
-closes the valve locally if the leak sensor is wet even when the server is
-unreachable. Set `WIFI_SSID`, `WIFI_PASS`, `SERVER` and `API_KEY`, and calibrate
-`PULSES_PER_LITER` and the pressure formula for your sensors.
+`esp32/smart_water_node/smart_water_node.ino` (firmware 2.x) drives the test rig: two
+flow sensors (tap + return line) by interrupt, the pressure sensor by ADC, the pump
+through a MOSFET driver, and an optional HX711 load cell under the tank. It posts JSON
+every 2 s, executes and acknowledges pump ON/OFF commands, and stops the pump locally
+when it runs dry, even if the server is unreachable. Wiring, pins and calibration:
+`docs/WIRING.md`. The 1.x firmware (valve + wetness sensor) is kept in
+`esp32/smart_water_node_legacy/`.
 
 ## 11. Website
 

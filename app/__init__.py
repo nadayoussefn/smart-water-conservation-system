@@ -54,4 +54,11 @@ def create_app(config_class=Config):
         db.create_all()
         click.echo("Database tables are ready.")
 
+    @app.cli.command("upgrade-db")
+    def upgrade_db():
+        """Create missing tables and add missing columns. Never drops anything."""
+        from .migrations import upgrade
+        added = upgrade()
+        click.echo("Added columns: " + (", ".join(added) if added else "none (schema is up to date)"))
+
     return app

@@ -5,16 +5,17 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from ..extensions import db
-from ..models import Alert, Device, Reading, ValveCommand
-from ..services import valve
-from ..services.reports import chart_series, consumption_report, uptime
+from ..models import Alert, Device, PumpCommand, Reading, ValveCommand
+from ..services import pump
+# from ..services import valve        # REMOVED HARDWARE: valve (replaced by the pump)
+from ..services.reports import chart_series, consumption_report, pump_runtime, uptime
 from .common import error, json_body, owned_device, pagination, parse_time
 
 bp = Blueprint("devices", __name__, url_prefix="/api/devices")
 UID_RE = re.compile(r"^[A-Za-z0-9_\-:.]{1,50}$")
 
 SETTING_RULES = {
-    "auto_shutoff": (bool, None, None),
+    # "auto_shutoff": (bool, None, None),   # REMOVED HARDWARE: valve; see auto_pump_stop
     "max_flow_lpm": (float, 0.1, 500),
     "min_pressure_bar": (float, 0, 20),
     "pressure_drop_percent": (float, 1, 100),
@@ -24,6 +25,20 @@ SETTING_RULES = {
     "night_end_hour": (int, 0, 23),
     "night_flow_lpm": (float, 0, 50),
     "baseline_daily_liters": (float, 0, 1_000_000),
+    # pump
+    "auto_pump_stop": (bool, None, None),
+    "dry_run_protection": (bool, None, None),
+    "dry_run_seconds": (int, 2, 600),
+    "pump_min_pressure_bar": (float, 0, 12),
+    "pump_off_max_pressure_bar": (float, 0, 12),
+    "no_flow_lpm": (float, 0, 30),
+    # tank
+    "water_destination": (("tank", "container", "unknown"), None, None),
+    "tank_capacity_l": (float, 0.1, 1000),
+    "tank_min_l": (float, 0, 1000),
+    "tank_level_source": (("estimate", "load_cell"), None, None),
+    "tank_empty_weight_g": (float, -100_000, 100_000),
+    "tank_mismatch_l": (float, 0.05, 1000),
 }
 
 
@@ -39,7 +54,11 @@ def _apply_settings(device, data):
         if key == "baseline_daily_liters" and value is None:
             device.baseline_daily_liters = None
             continue
-        if kind is bool:
+        if isinstance(kind, tuple):  # one of fixed words
+            if not isinstance(value, str) or value.lower() not in kind:
+                raise ValueError(f"{key} must be one of: {', '.join(kind)}")
+            value = value.lower()
+        elif kind is bool:
             if not isinstance(value, bool):
                 raise ValueError(f"{key} must be true or false")
         else:
@@ -125,7 +144,8 @@ def update_device(device_id):
 def delete_device(device_id):
     device = owned_device(device_id)
     Alert.query.filter_by(device_id=device.id).delete()
-    ValveCommand.query.filter_by(device_id=device.id).delete()
+    ValveCommand.query.filter_by(device_id=device.id).delete()  # old rows of the removed valve
+    PumpCommand.query.filter_by(device_id=device.id).delete()
     Reading.query.filter_by(device_id=device.id).delete()
     db.session.delete(device)
     db.session.commit()
@@ -142,31 +162,83 @@ def rotate_key(device_id):
     return jsonify({"api_key": key, "note": "The old key stops working now."})
 
 
-@bp.post("/<int:device_id>/valve")
+# REMOVED HARDWARE: valve endpoints, replaced by /pump and /pump-commands. Decision in Faz 8.
+# @bp.post("/<int:device_id>/valve")
+# @jwt_required()
+# def control_valve(device_id):
+#     """Manual valve control from the app: {"action": "OPEN"} or {"action": "CLOSE"}."""
+#     device = owned_device(device_id)
+#     data = json_body() or {}
+#     action = str(data.get("action", "")).upper()
+#     if action not in valve.VALID_COMMANDS:
+#         return error("action must be OPEN or CLOSE")
+#     cmd = valve.queue_command(device, action, "MANUAL", reason=data.get("reason") or "Manual control from app",
+#                               user_id=int(get_jwt_identity()))
+#     db.session.commit()
+#     return jsonify({"message": "Command queued; the device will run it on its next report",
+#                     "command": cmd.to_dict()}), 202
+#
+#
+# @bp.get("/<int:device_id>/valve-commands")
+# @jwt_required()
+# def list_valve_commands(device_id):
+#     device = owned_device(device_id)
+#     limit, offset = pagination(50, 500)
+#     q = ValveCommand.query.filter_by(device_id=device.id)
+#     total = q.count()
+#     items = q.order_by(ValveCommand.id.desc()).offset(offset).limit(limit).all()
+#     return jsonify({"total": total, "valve_commands": [c.to_dict() for c in items]})
+
+
+@bp.post("/<int:device_id>/pump")
 @jwt_required()
-def control_valve(device_id):
-    """Manual valve control from the app: {"action": "OPEN"} or {"action": "CLOSE"}."""
+def control_pump(device_id):
+    """Manual pump control from the app: {"action": "ON"} or {"action": "OFF"}."""
     device = owned_device(device_id)
     data = json_body() or {}
     action = str(data.get("action", "")).upper()
-    if action not in valve.VALID_COMMANDS:
-        return error("action must be OPEN or CLOSE")
-    cmd = valve.queue_command(device, action, "MANUAL", reason=data.get("reason") or "Manual control from app",
-                              user_id=int(get_jwt_identity()))
+    if action not in pump.VALID_COMMANDS:
+        return error("action must be ON or OFF")
+    cmd = pump.queue_command(device, action, "MANUAL", reason=data.get("reason") or "Manual control from app",
+                             user_id=int(get_jwt_identity()))
     db.session.commit()
     return jsonify({"message": "Command queued; the device will run it on its next report",
                     "command": cmd.to_dict()}), 202
 
 
-@bp.get("/<int:device_id>/valve-commands")
+@bp.get("/<int:device_id>/pump-commands")
 @jwt_required()
-def list_valve_commands(device_id):
+def list_pump_commands(device_id):
     device = owned_device(device_id)
     limit, offset = pagination(50, 500)
-    q = ValveCommand.query.filter_by(device_id=device.id)
+    q = PumpCommand.query.filter_by(device_id=device.id)
     total = q.count()
-    items = q.order_by(ValveCommand.id.desc()).offset(offset).limit(limit).all()
-    return jsonify({"total": total, "valve_commands": [c.to_dict() for c in items]})
+    items = q.order_by(PumpCommand.id.desc()).offset(offset).limit(limit).all()
+    return jsonify({"total": total, "pump_commands": [c.to_dict() for c in items]})
+
+
+@bp.post("/<int:device_id>/tank")
+@jwt_required()
+def set_tank(device_id):
+    """Scenario A (estimate): tell the server how much water is in the tank, e.g. after
+    filling it: {"volume_l": 10}. {"volume_l": null} stops tracking the estimate."""
+    device = owned_device(device_id)
+    data = json_body()
+    if data is None or "volume_l" not in data:
+        return error('Send {"volume_l": <litres>} or {"volume_l": null}')
+    value = data["volume_l"]
+    if value is not None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return error("volume_l must be a number or null")
+        if not 0 <= value <= device.tank_capacity_l:
+            return error(f"volume_l must be between 0 and {device.tank_capacity_l:g}")
+        value = float(value)
+    device.tank_volume_est_l = value
+    db.session.commit()
+    return jsonify({"tank_volume_est_l": device.tank_volume_est_l,
+                    "tank_capacity_l": device.tank_capacity_l,
+                    "tank_level_source": device.tank_level_source,
+                    "water_destination": device.water_destination})
 
 
 @bp.get("/<int:device_id>/readings")
@@ -195,8 +267,19 @@ def device_status(device_id):
     hours = request.args.get("hours", 24, type=int)
     body = device.to_dict(_offline_after())
     body["uptime"] = uptime(device, hours=max(1, min(hours, 24 * 31)))
-    pending = valve.open_command(device)
+    pending = pump.open_command(device)
     body["pending_command"] = pending.to_dict() if pending else None
+    body["pump_runtime"] = pump_runtime(device, hours=max(1, min(hours, 24 * 31)))
+    latest = Reading.query.filter_by(device_id=device.id).order_by(Reading.recorded_at.desc()).first()
+    body["tank"] = {
+        "volume_l": latest.tank_volume_l if latest else None,
+        "source": latest.tank_source if latest else None,
+        "estimate_l": device.tank_volume_est_l,
+        "capacity_l": device.tank_capacity_l,
+        "min_l": device.tank_min_l,
+        "level_source_setting": device.tank_level_source,
+        "water_destination": device.water_destination,
+    }
     return jsonify(body)
 
 

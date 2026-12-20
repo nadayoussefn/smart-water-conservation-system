@@ -5,7 +5,8 @@ measure accuracy against labelled scenarios. Each rule returns a Finding.
 
 Rules
 -----
-WATER_DETECTED    critical  the moisture/leak sensor is wet
+(WATER_DETECTED   critical  the moisture/leak sensor is wet -- REMOVED HARDWARE: the rig has
+                            no wetness sensor; the rule is kept below as a comment, decision in Faz 8)
 BURST_HIGH_FLOW   critical  flow above the device's max_flow_lpm (pipe burst)
 PRESSURE_DROP     critical  pressure fell suddenly vs. recent average while water flows
                   warning   same drop with no flow (supply problem, not a leak)
@@ -76,8 +77,10 @@ def detect_leaks(
     findings = []
     flowing = flow_rate >= s.min_flow_lpm
 
-    if leak_sensor:
-        findings.append(Finding("WATER_DETECTED", CRITICAL, "Water detected by the leak sensor"))
+    # REMOVED HARDWARE: wetness sensor. The `leak_sensor` argument is kept so callers
+    # do not break; it no longer creates a finding. Decision in Faz 8.
+    # if leak_sensor:
+    #     findings.append(Finding("WATER_DETECTED", CRITICAL, "Water detected by the leak sensor"))
 
     if flow_rate > s.max_flow_lpm:
         findings.append(Finding(
