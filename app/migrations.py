@@ -19,8 +19,10 @@ The same changes for manual use are in migrations/001_hardware_integration.sql.
 import logging
 from contextlib import contextmanager
 
-from sqlalchemy import inspect, text
-from sqlalchemy.schema import CreateColumn
+from flask import current_app
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.schema import CreateColumn, CreateTable
 
 from .extensions import db
 
@@ -28,6 +30,30 @@ log = logging.getLogger(__name__)
 
 LOCK_NAME = "swcs_schema_upgrade"
 LOCK_TIMEOUT_S = 120
+
+
+@compiles(CreateTable, "mysql")
+def _create_table(element, compiler, **kw):
+    """TiDB (MySQL-compatible cloud database) hands out ids in blocks per server, so a newer
+    alert could get a lower id and /api/live would miss it. This option keeps ids increasing.
+    Normal MySQL sees it as a comment and ignores it."""
+    return compiler.visit_create_table(element, **kw).rstrip() + " /*T![auto_id_cache] AUTO_ID_CACHE 1 */"
+
+
+def create_database():
+    """Create the MySQL database itself if it is missing (used by wsgi.py for a new server)."""
+    url = db.engine.url
+    if url.get_backend_name() != "mysql":
+        return
+    connect_args = current_app.config["SQLALCHEMY_ENGINE_OPTIONS"].get("connect_args", {})
+    server = create_engine(url.set(database=""), connect_args=connect_args)
+    with server.connect() as conn:
+        exists = conn.exec_driver_sql("SELECT 1 FROM information_schema.schemata WHERE schema_name = %s",
+                                      (url.database,)).first()
+        if not exists:
+            name = server.dialect.identifier_preparer.quote_identifier(url.database)
+            conn.exec_driver_sql(f"CREATE DATABASE {name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+    server.dispose()
 
 
 def _columns(engine, table_name):

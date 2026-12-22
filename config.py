@@ -3,6 +3,7 @@ import os
 from datetime import timedelta
 
 from dotenv import load_dotenv
+from sqlalchemy.engine import URL
 
 load_dotenv()
 
@@ -13,12 +14,26 @@ def _bool(name, default=False):
 
 def _mysql_uri():
     """Build the MySQL URI from the same DB_* variables the old backend used."""
-    user = os.getenv("DB_USER", "root")
-    password = os.getenv("DB_PASSWORD", "")
-    host = os.getenv("DB_HOST", "localhost")
-    port = os.getenv("DB_PORT", "3306")
-    name = os.getenv("DB_NAME", "smart_water_v2")
-    return f"mysql+mysqlconnector://{user}:{password}@{host}:{port}/{name}?charset=utf8mb4"
+    # URL.create escapes special characters in the password (@, /, # ...).
+    return URL.create(
+        "mysql+mysqlconnector",
+        username=os.getenv("DB_USER", "root"),
+        password=os.getenv("DB_PASSWORD", ""),
+        host=os.getenv("DB_HOST", "localhost"),
+        port=int(os.getenv("DB_PORT", "3306")),
+        database=os.getenv("DB_NAME", "smart_water_v2"),
+        query={"charset": "utf8mb4"},
+    )
+
+
+def _engine_options():
+    # Reconnect automatically if MySQL closed an idle connection (helps the uptime goal).
+    options = {"pool_pre_ping": True, "pool_recycle": 280}
+    # Cloud databases need an encrypted connection: DB_SSL_CA is the file with trusted certificates.
+    ca = os.getenv("DB_SSL_CA")
+    if ca:
+        options["connect_args"] = {"ssl_ca": ca, "ssl_verify_cert": True, "ssl_verify_identity": True}
+    return options
 
 
 class Config:
@@ -28,8 +43,7 @@ class Config:
 
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL") or _mysql_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    # Reconnect automatically if MySQL closed an idle connection (helps the uptime goal).
-    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280}
+    SQLALCHEMY_ENGINE_OPTIONS = _engine_options()
 
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
 

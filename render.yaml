@@ -1,0 +1,35 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# In Render: New > Blueprint > choose this repository, then fill in the DB_* values.
+services:
+  - type: web
+    name: smart-water-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /
+    envVars:
+      # From the Connect window of your TiDB Cloud database
+      - key: DB_HOST
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: smart_water_v2
+      - key: DB_SSL_CA
+        value: /etc/ssl/certs/ca-certificates.crt
+      # Random keys made by Render
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: CORS_ORIGINS
+        value: "*"
+      # Render's free plan blocks email (SMTP) ports, so alert emails stay off here.
+      - key: MAIL_ENABLED
+        value: "false"
