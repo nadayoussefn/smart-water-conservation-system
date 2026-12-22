@@ -1,0 +1,122 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Su Takip – Ayarlar</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="settings">
+    <!-- Visible text is Turkish by default. data-en="..." holds the
+         English version, used when English is chosen in Settings. -->
+    <div class="page">
+
+        <h1 data-en="Settings">Ayarlar</h1>
+
+        <!-- Pump -->
+        <div class="card" style="margin-top: 0;">
+            <div class="card-row">
+                <span class="muted" data-en="Pump">Pompa</span>
+                <strong id="pump-status">–</strong>
+            </div>
+            <p class="muted" data-en="You can start and stop the pump by hand here. After an automatic stop the pump never starts by itself: start it again here.">Pompayı buradan elle çalıştırıp durdurabilirsiniz. Otomatik durdurmadan sonra pompa kendiliğinden çalışmaz, buradan yeniden çalıştırmanız gerekir.</p>
+            <button type="button" class="btn-red" id="pump-btn" disabled data-en="Waiting for device…">Cihaz bekleniyor…</button>
+        </div>
+
+        <!-- Appearance: dark mode and language -->
+        <div class="card">
+            <p class="bold" data-en="Appearance">Görünüm</p>
+
+            <div class="setting-row">
+                <div class="setting-text">
+                    <strong data-en="Dark mode">Karanlık mod</strong>
+                    <p class="muted" data-en="Dark screen, easier on the eyes at night.">Koyu renkli ekran, gece gözü yormaz.</p>
+                </div>
+                <button type="button" class="switch" id="dark-switch" aria-label="Dark mode"><span class="switch-knob"></span></button>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-text">
+                    <strong data-en="Language">Dil</strong>
+                </div>
+                <div class="segmented" style="width: 190px;">
+                    <button type="button" id="lang-tr">Türkçe</button>
+                    <button type="button" id="lang-en">English</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Automatic protection: saved on the backend -->
+        <div class="card">
+            <p class="bold" data-en="Automatic protection">Otomatik koruma</p>
+
+            <div class="setting-row">
+                <div class="setting-text">
+                    <strong data-en="Stop pump on leak">Sızıntıda pompayı durdur</strong>
+                    <p class="muted" data-en="The pump stops by itself on a serious leak.">Ciddi bir sızıntıda pompa kendiliğinden durur.</p>
+                </div>
+                <button type="button" class="switch" id="auto-stop-switch" aria-label="Stop pump on leak"><span class="switch-knob"></span></button>
+            </div>
+            <div class="setting-row">
+                <div class="setting-text">
+                    <strong data-en="Dry-run protection">Kuru çalışma koruması</strong>
+                    <p class="muted" data-en="The pump stops when the tank is low or there is no pressure.">Depo boşalınca ya da basınç olmayınca pompa durur.</p>
+                </div>
+                <button type="button" class="switch" id="dry-run-switch" aria-label="Dry-run protection"><span class="switch-knob"></span></button>
+            </div>
+            <div class="setting-row">
+                <div class="setting-text">
+                    <strong data-en="E-mail alerts">E-posta bildirimi</strong>
+                    <p class="muted" data-en="You get an e-mail when a leak happens.">Sızıntı olunca e-posta gönderilir.</p>
+                </div>
+                <button type="button" class="switch" id="email-switch" aria-label="E-mail alerts"><span class="switch-knob"></span></button>
+            </div>
+        </div>
+
+        <!-- Daily goal: saved on this device only (the backend has no such setting) -->
+        <div class="card">
+            <p class="bold" data-en="Daily water goal">Günlük su hedefi</p>
+            <div class="stepper">
+                <button type="button" class="round-btn" id="goal-down" aria-label="Decrease goal">−</button>
+                <span class="medium-number" style="font-size: 30px;"><span id="goal">180</span> L</span>
+                <button type="button" class="round-btn" id="goal-up" aria-label="Increase goal">+</button>
+            </div>
+            <p class="muted" data-en="Used for the bar on the home page. Saved on this device only.">Ana sayfadaki çubuk için kullanılır. Sadece bu cihazda saklanır.</p>
+        </div>
+
+        <!-- Account -->
+        <div class="card">
+            <p class="bold" data-en="Account">Hesap</p>
+            <p class="muted" id="account-email"></p>
+            <button type="button" class="btn-outline" id="logout-btn" data-en="Sign out">Çıkış yap</button>
+        </div>
+
+    </div>
+
+    <!-- Bottom menu. The "active" class marks the open page.
+         The <svg> parts are icon drawings; no need to touch them. -->
+    <nav class="bottom-nav">
+        <a href="index.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
+            <span data-en="Home">Ana Sayfa</span>
+        </a>
+        <a href="live.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12" /></svg>
+            <span data-en="Live">Canlı</span>
+        </a>
+        <a href="history.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>
+            <span data-en="History">Geçmiş</span>
+        </a>
+        <a href="alerts.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" /></svg>
+            <span data-en="Alerts">Uyarılar</span>
+        </a>
+        <a href="settings.html" class="active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+            <span data-en="Settings">Ayarlar</span>
+        </a>
+    </nav>
+    <script src="script.js"></script>
+</body>
+</html>

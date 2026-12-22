@@ -1,0 +1,87 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Su Takip</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="home">
+    <!-- Visible text is Turkish by default. data-en="..." holds the
+         English version, used when English is chosen in Settings. -->
+    <div class="page">
+
+        <p class="subtitle" data-en="Istanbul Okan University">İstanbul Okan Üniversitesi</p>
+        <h1 data-en="Water Monitor">Su Takip</h1>
+
+        <!-- Today's usage (from /api/dashboard) -->
+        <div class="hero-card">
+            <p class="small-text" data-en="Today's usage">Bugünkü tüketim</p>
+            <p class="big-number"><span id="today-liters">–</span> <span class="unit" data-en="litres">litre</span></p>
+            <div class="progress">
+                <div class="progress-fill" id="goal-bar" style="width: 0%;"></div>
+            </div>
+            <p class="small-text"><span data-en="Daily goal:">Günlük hedef:</span> <span id="goal">180</span> L · <span id="goal-percent">–</span></p>
+        </div>
+
+        <!-- Status box: green (all good), red (alerts), grey (device offline) -->
+        <div class="status-box" id="status-box">
+            <strong id="status-title" data-en="Loading…">Yükleniyor…</strong>
+            <p id="status-text"></p>
+        </div>
+
+        <!-- Three tiles, refreshed every 3 seconds -->
+        <div class="tile-row">
+            <div class="tile">
+                <div class="tile-label" data-en="Flow now">Anlık akış</div>
+                <div class="tile-value" id="home-flow">–</div>
+                <div class="tile-label" data-en="L/min">L/dk</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Pressure">Basınç</div>
+                <div class="tile-value" id="home-pressure">–</div>
+                <div class="tile-label">bar</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Pump">Pompa</div>
+                <div class="tile-value" id="home-pump">–</div>
+                <div class="tile-label" id="home-online"></div>
+            </div>
+        </div>
+
+        <!-- This week compared with last week -->
+        <div class="card">
+            <p class="bold" id="week-title" data-en="Weekly summary">Haftalık özet</p>
+            <p class="muted" id="week-text"></p>
+            <p><a href="history.html" data-en="See history →">Geçmişi gör →</a></p>
+        </div>
+
+    </div>
+
+    <!-- Bottom menu. The "active" class marks the open page.
+         The <svg> parts are icon drawings; no need to touch them. -->
+    <nav class="bottom-nav">
+        <a href="index.html" class="active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
+            <span data-en="Home">Ana Sayfa</span>
+        </a>
+        <a href="live.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12" /></svg>
+            <span data-en="Live">Canlı</span>
+        </a>
+        <a href="history.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>
+            <span data-en="History">Geçmiş</span>
+        </a>
+        <a href="alerts.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" /></svg>
+            <span data-en="Alerts">Uyarılar</span>
+        </a>
+        <a href="settings.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+            <span data-en="Settings">Ayarlar</span>
+        </a>
+    </nav>
+    <script src="script.js"></script>
+</body>
+</html>

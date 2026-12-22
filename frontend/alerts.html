@@ -1,0 +1,68 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Su Takip – Uyarılar</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="alerts">
+    <!-- Visible text is Turkish by default. data-en="..." holds the
+         English version, used when English is chosen in Settings. -->
+    <div class="page">
+
+        <h1 data-en="Alerts">Uyarılar</h1>
+
+        <!-- Red card: newest alert that has not been handled yet -->
+        <div class="alert-card" id="alert-card" hidden>
+            <h2 style="margin: 0 0 8px; font-size: 20px;" id="alert-title"></h2>
+            <p id="alert-message"></p>
+            <p class="alert-time" id="alert-time"></p>
+            <div class="alert-actions">
+                <button type="button" class="btn-white" id="alert-stop-pump" data-en="Stop pump">Pompayı durdur</button>
+                <button type="button" class="btn-ghost" id="alert-ack" data-en="Mark as handled">İlgilenildi</button>
+            </div>
+        </div>
+
+        <!-- Shown when there are no open alerts -->
+        <div class="status-box" id="no-alerts" hidden>
+            <strong data-en="No open alerts">Açık uyarı yok</strong>
+            <p data-en="Everything looks fine.">Her şey yolunda görünüyor.</p>
+        </div>
+
+        <div class="card-row" style="margin-top: 22px;">
+            <p class="section-title" data-en="All alerts">Tüm uyarılar</p>
+            <button type="button" class="link-btn" id="ack-all" data-en="Mark all as handled">Tümünü ilgilenildi say</button>
+        </div>
+        <!-- Filled by script.js -->
+        <div id="alert-list"></div>
+
+    </div>
+
+    <!-- Bottom menu. The "active" class marks the open page.
+         The <svg> parts are icon drawings; no need to touch them. -->
+    <nav class="bottom-nav">
+        <a href="index.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
+            <span data-en="Home">Ana Sayfa</span>
+        </a>
+        <a href="live.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12" /></svg>
+            <span data-en="Live">Canlı</span>
+        </a>
+        <a href="history.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>
+            <span data-en="History">Geçmiş</span>
+        </a>
+        <a href="alerts.html" class="active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" /></svg>
+            <span data-en="Alerts">Uyarılar</span>
+        </a>
+        <a href="settings.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+            <span data-en="Settings">Ayarlar</span>
+        </a>
+    </nav>
+    <script src="script.js"></script>
+</body>
+</html>
