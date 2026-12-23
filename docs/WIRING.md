@@ -19,8 +19,11 @@ Simülatör (donanımsız deneme): `tools/simulate_esp32.py`
 - Basınç sensörü pompa çıkışına, ilk ayrımdan **önce** takılır.
 - Akış sensörlerindeki ok, suyun aktığı yönü göstermeli.
 - Dönüş hattı her zaman açık kalır; pompa kapalı bir hatta basmaz (pompayı korur).
-- Musluk ve kaçak suyunun nereye gittiği henüz belli değil. Sunucu ayarı `water_destination`:
-  `tank` (damacanaya geri döner), `container` (ayrı kaba gider) veya `unknown`.
+- **Musluk ve kaçak suyu ayrı bir kaba gider** (karar: 2026-12-23), sadece dönüş hattı depoya döner. Kap en az
+  10 L olmalı ve **teraziye değmemeli**. Sunucu ayarı `water_destination = container`;
+  `tools/register_device.py` bunu ve `tank_level_source = load_cell` ayarını kendisi yapar.
+- Depo hızlı boşalır: musluk tam açıkken yaklaşık 2 dakikada. 1,5 L altında pompa kendiliğinden durur;
+  kaptaki suyu depoya geri döküp devam edin.
 
 ## 2. Elektrik bağlantıları
 
@@ -170,6 +173,8 @@ akımı ESP32'nin GND kablosundan geçerse, kablo direncindeki küçük düşü�
 - Dolu damacana ~10.5 kg (10 L su + boş damacana ⚠). Üstüne bir de platform gelir.
   **20 kg'lık** tek bar load cell uygun olur ⚠.
 - HX711 3.3 V ile beslenir, böylece DT ucunun gerilimi ESP32 ile uyumlu olur.
+- **Hortumlar teraziyi çekmemeli:** depoya giren ve çıkan hortumlar gevşek dursun ve terazinin dışında bir
+  yere tutturulsun. Gergin hortum ağırlığı, dolayısıyla kaçak hesabını bozar.
 - Yazılımda açık (`HAS_LOAD_CELL 1`). "HX711" (Bogdan Necula) kütüphanesi gerekir. Kalibre edilene kadar
   kart ağırlık göndermez, ekranda `Depo: kalibrasyonsuz` yazar.
 
@@ -209,7 +214,14 @@ Sayfada yazanlar: 5 V besleme, adres **0x3F**, uç sırası GND VCC SDA SCL.
    Değerler kartın kalıcı belleğinde saklanır.
    Dara boş damacanayla alındığı için sunucudaki `tank_empty_weight_g` **0** kalır (varsayılan).
    Ekrandaki ve sunucudaki depo değeri böylece aynı olur.
-6. **Depo seviyesi kaynağı:**
+6. **Kaçak hesabı kalibrasyonu (yaklaşık 3 dakika):** pompa çalışırken `venv/Scripts/python.exe
+   tools/calibrate_leak.py` çalıştırın. **Kaçak musluğu kapalıyken** normal musluğu kapalı / yarım açık / tam
+   açık konumda bekletmenizi söyler. Akış sensörü ayarı (4. adım) **önce** yapılmalı; pompa ya da sensör
+   değişirse tekrarlanmalı.
+   - **Doğruluk ölçümü:** kaçak musluğundan akan suyu 1 dakika ölçekli kaba alıp ekrandaki değerle karşılaştırın.
+   - Bu adım load cell kalibre edildiyse de yapılmalı: load cell miktarı daha isabetli ölçer, pompa hesabı daha
+     hızlı tepki verir. Sistem ikisini birlikte kullanır ve erken durdurma için birbirine doğrulatır.
+7. **Depo seviyesi kaynağı:**
    - Senaryo A (tahmin): `tank_level_source = estimate`. Depoyu doldurunca uygulamadan
      `POST /api/devices/<id>/tank {"volume_l": 10}` gönderin.
    - Senaryo B (load cell): `tank_level_source = load_cell`.
@@ -227,8 +239,9 @@ Sayfada yazanlar: 5 V besleme, adres **0x3F**, uç sırası GND VCC SDA SCL.
 
 Pompa **hiçbir zaman kendiliğinden açılmaz**; açmak için uygulamadan komut gerekir.
 
-## 5. Bilinen sınır (Faz 6'ya kadar)
-Simülasyona göre musluk açılınca basınç ~%40 düşüyor (0.25 → 0.15 bar). Mevcut (değiştirilmemiş)
-`PRESSURE_DROP` kuralı bunu kaçak sanıp pompayı durdurur. Faz 6'ya kadar geçici çözüm: cihaz
-ayarlarında `pressure_drop_percent` değerini 60 yapın. Bu durumda kaçak musluğu (~%20 düşüş)
-mevcut kurallarla zaten fark edilmiyor; kaçak tahmini Faz 6'nın işi.
+## 5. Kaçak hesabının sınırları
+- Akış sensörleri ~1 L/dk altını göremez. Çok az açık bir musluk küçük kaçak gibi görünür; sistem uyarı verir
+  ama pompayı durdurmaz.
+- 1,4 L/dk ve üstü kaçakta pompa durur, 0,6 L/dk ve üstünde uyarı verilir (`leak_alarm_lpm`, `leak_warn_lpm`).
+- Kalibrasyon yapılmadan miktar bilinmez; sadece ani bir kaçak için uyarı verilir.
+- Rakamlar simülasyondan. Gerçek doğruluk düzenekte ölçülmeli (3. bölüm, 6. adım).

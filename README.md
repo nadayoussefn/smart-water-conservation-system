@@ -11,7 +11,7 @@ The first version of the hardware had a valve and a wetness sensor. The test rig
 | Poster goal | How the backend covers it |
 |---|---|
 | Real-time consumption monitoring | ESP32 posts every 2 s; `/api/dashboard`, `/api/devices/<id>/readings` |
-| Leak detection ≥ 90 % accuracy | Detection rules with per-device thresholds; labelled-scenario test (`tests/test_leak_detection.py`). Not yet valid for the test rig, see section 7 |
+| Leak detection ≥ 90 % accuracy | Detection rules with per-device thresholds; labelled-scenario test (`tests/test_leak_detection.py`). Leak amount on the rig: 200 simulated runs (`tests/test_leak_estimate.py`), not measured on the real rig yet |
 | Response ≤ 3 s | Pump command is returned *in the same HTTP response* as the reading (~10 ms server time, reported as `processing_ms`) |
 | Automatic water shut-off | Critical findings queue an AUTO pump `OFF`; manual ON/OFF from the app. The pump is never started automatically |
 | Analytics & savings reports | Daily / weekly / monthly litres, cost, savings vs. baseline |
@@ -34,6 +34,7 @@ smart-water-system-v2/
 │   │   └── common.py        helpers (auth decorators, paging, time parsing)
 │   └── services/
 │       ├── leak_detection.py  detection rules (pure functions)
+│       ├── leak_estimate.py   leak amount from the water balance (pure functions)
 │       ├── ingestion.py       processes one reading end to end
 │       ├── pump.py            pump command queue
 │       ├── pump_safety.py     dry-run, tank level and load cell checks
@@ -142,6 +143,7 @@ response until the board acknowledges it.
 | `POST /api/devices/<id>/pump` | `{"action": "ON" \| "OFF"}` manual control → `202` |
 | `POST /api/devices/<id>/tank` | `{"volume_l": 10}` water in the tank after filling it (not needed with a load cell) |
 | `GET /api/devices/<id>/pump-commands` | command history (`PENDING → SENT → EXECUTED/FAILED`, or `SUPERSEDED`) |
+| `GET` / `POST /api/devices/<id>/leak-calibration` | measure the pump for the leak estimate; use `tools/calibrate_leak.py` |
 | `GET /api/devices/<id>/readings` | `?limit=100&offset=0&since=…&until=…` newest first |
 | `GET /api/devices/<id>/status` | online, last seen, uptime % (`?hours=24`), pending command, pump runtime and energy, tank |
 | `GET /api/devices/<id>/reports` | `?period=daily\|weekly\|monthly&count=7` |
@@ -153,7 +155,8 @@ response until the board acknowledges it.
 | `auto_pump_stop` | `true` | stop the pump automatically on critical leak findings |
 | `max_flow_lpm` | 20 | above this = burst |
 | `min_pressure_bar` | 0 (off) | below this = low pressure warning; the rig only reaches about 0.5 bar |
-| `pressure_drop_percent` | 30 | sudden drop vs. average of last 5 readings |
+| `pressure_drop_percent` | 30 | sudden drop vs. average of last 5 readings (not used for boards that report the return flow) |
+| `leak_warn_lpm` / `leak_alarm_lpm` | 0.6 / 1.4 | estimated leak that warns / stops the pump |
 | `continuous_flow_minutes` | 30 | non-stop flow longer than this = hidden leak |
 | `min_flow_lpm` | 0.2 | below this counts as "no flow" |
 | `night_start_hour` / `night_end_hour` | 1 / 5 | night window (local time; may cross midnight) |
@@ -184,7 +187,9 @@ Report buckets contain `liters`, `cubic_meters`, `cost`, `peak_flow_lpm`,
 | Type | Severity | Trigger |
 |---|---|---|
 | `BURST_HIGH_FLOW` | critical | flow > `max_flow_lpm` |
-| `PRESSURE_DROP` | critical (warning if no flow) | pressure dropped ≥ `pressure_drop_percent` vs. recent average |
+| `LEAK_DETECTED` | critical | estimated leak ≥ `leak_alarm_lpm` |
+| `LEAK_SUSPECTED` | warning | estimated leak ≥ `leak_warn_lpm`, or not calibrated and the pressure fell while less water passes the flow sensors |
+| `PRESSURE_DROP` | critical (warning if no flow) | only boards without a return flow sensor: pressure dropped ≥ `pressure_drop_percent` vs. recent average |
 | `LOW_PRESSURE` | warning | pressure < `min_pressure_bar` |
 | `CONTINUOUS_FLOW` | warning | flow never stopped for `continuous_flow_minutes` |
 | `NIGHT_FLOW` | warning | flow ≥ `night_flow_lpm` during the night window |
@@ -193,9 +198,15 @@ Critical findings stop the pump (if `auto_pump_stop`). Warnings only alert. The 
 skipped while the pump is off. Dry run, tank level and load cell checks are separate alerts
 (`docs/API_CHANGES.md`).
 
-**Known limit on the test rig:** in the simulator, opening the tap drops the pressure by about 40 %, so
-`PRESSURE_DROP` stops the pump on normal tap use, while the leak tap (about 20 %) is not noticed. Until
-the leak estimate for the rig is finished, `pressure_drop_percent = 60` avoids the false alarms.
+**Leak amount on the rig.** The leak tap has no flow sensor, so the leak is what is missing in the water
+balance: `pump delivery at this pressure - tap flow - return flow`. The pump delivery is measured once with
+`tools/calibrate_leak.py` (about 3 minutes, again after changing the pump or a sensor). On our rig tap and leak water go to a
+separate container (`water_destination = container`), so the load cell measures the leak as well, from the
+falling tank weight. The load cell is more exact and the pump curve is faster; for an early stop both must
+agree. Limits: below about 1 L/min the flow sensors read 0, so a tap that is only just open looks like
+a small leak and gives a warning, not a stop. In simulation (100 rigs with different pump and sensor errors)
+a leak of 1.8 L/min was always found and the error was typically below 0.2 L/min; real accuracy must still
+be measured on the rig.
 
 The same alert type is not repeated for a device within `ALERT_COOLDOWN_MINUTES`
 while it is unacknowledged, so users are not spammed every 2 seconds.

@@ -1,4 +1,4 @@
-# API değişiklikleri — donanım entegrasyonu (Faz 1–3)
+# API değişiklikleri — donanım entegrasyonu (Faz 1–3 ve 6)
 
 Web sitesi ekibi için. Ayrıntılı kılavuz (`FRONTEND_GUIDE.md`, `README.md`) Faz 7'de
 güncellenecek. Bu sayfa şimdiye kadar değişenleri listeler.
@@ -24,7 +24,7 @@ Düzenekte vana ve ıslaklık sensörü yok; yerine **pompa** (aç/kapa), **iki 
 **Okumalar** (`/api/devices/<id>/readings`, `latest_reading`):
 `tap_flow_lpm` (= `flow_rate`, musluk), `return_flow_lpm` (dönüş hattı), `return_volume_l`,
 `pump_state`, `tank_weight_g`, `tank_volume_l`, `tank_source` (`load_cell` / `estimate` / null),
-`leak_flow_est_lpm`, `leak_volume_est_l` (Faz 6'ya kadar null).
+`leak_flow_est_lpm`, `leak_volume_est_l` (bkz. "Kaçak miktarı").
 `volume_liters` ve tüketim raporları **sadece musluk suyunu** sayar.
 
 **`/api/live`** cihazlarında: `pump_state`, `tap_flow_lpm`, `return_flow_lpm`, `tank_volume_l`, `tank_source`.
@@ -59,3 +59,30 @@ Yeni cihazlarda `min_pressure_bar` varsayılanı 1,0 yerine **0** (kapalı): pom
 `PUMP_LOCAL_STOP`, `LOAD_CELL_FAULT`, `TANK_LEVEL_MISMATCH` (uyarı).
 
 Pompa **hiçbir zaman otomatik açılmaz**; otomatik durdurmadan sonra uygulamadan elle açılmalı.
+
+## Kaçak miktarı (Faz 6)
+
+Kaçak musluğunda sensör yok; miktar su dengesinden hesaplanıyor (`app/services/leak_estimate.py`).
+
+**`/api/live` cihazlarında ve okumalarda yeni alanlar:**
+- `leak_flow_est_lpm`: tahmini kaçak, L/dk. `0` = kaçak yok, **`null` = bilinmiyor** (kalibrasyon yok, pompa
+  kapalı ya da yeni çalıştı). Sitede `null` için "–" gösterin, 0 yazmayın.
+- `leak_source`: `curve` (pompa eğrisi) / `scale` (load cell) / null
+- `leak_calibrated` (sadece `/api/live` ve cihazda): kalibrasyon yapılmış mı
+
+**`GET /api/devices/<id>/status`** → `leak`: `flow_lpm`, `source`, `volume_24h_l`, `calibrated`, `calibration_running`.
+
+**Yeni alarm tipleri** (sitede isim verilmezse ham adları görünür):
+
+| Tip | Önem | Önerilen TR / EN başlık |
+|---|---|---|
+| `LEAK_DETECTED` | kritik, pompayı durdurur | Kaçak var / Leak detected |
+| `LEAK_SUSPECTED` | uyarı | Kaçak olabilir / Possible leak |
+
+`leak_detected`, `LEAK_SUSPECTED` için `false` kalır: az açık bir musluk da aynı görünür.
+Dönüş akışını da gönderen kartlarda `PRESSURE_DROP` kuralı artık kullanılmaz; musluk açmak pompayı durdurmaz.
+
+**Ayarlar:** `leak_warn_lpm` (0,6) ve `leak_alarm_lpm` (1,4).
+
+**Kalibrasyon:** `GET / POST /api/devices/<id>/leak-calibration`, `{"action": "start" | "finish" | "cancel" | "clear"}`.
+Bunun için `tools/calibrate_leak.py` var; siteye düğme eklemek şart değil.
