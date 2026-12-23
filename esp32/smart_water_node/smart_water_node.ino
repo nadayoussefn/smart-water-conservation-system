@@ -89,7 +89,7 @@ const unsigned long DRY_RUN_MS = 6000;
 const float DRY_PRESSURE_BAR = 0.05;
 const float NO_FLOW_LPM = 0.5;
 
-const char* FIRMWARE = "2.3.0";
+const char* FIRMWARE = "2.3.1";
 std::atomic<unsigned long> REPORT_MS{2000};       // measuring and reporting interval; the server can change it
 
 // ------------------------------------------------------------------ state
@@ -228,7 +228,7 @@ void prepareDisplay(float pressure, float tapLpm, float returnLpm, TankState tan
   const char* alarm = nullptr;
   if (stoppedDry) alarm = alarmText("PUMP_LOCAL_STOP");
   else if (wifi && serverAlarm[0] && serverAlarmCritical) alarm = serverAlarm;
-  else if (wifi && !serverReachable) alarm = "! Sunucu yok";
+  else if (wifi && !serverReachable) alarm = "! No server";
   else if (wifi && serverAlarm[0]) alarm = serverAlarm;
   static uint8_t turn = 0;             // warning twice, then pump/WiFi state once
   if (alarm && ++turn % 3 != 0) snprintf(row, sizeof(row), "%s", alarm);
@@ -364,8 +364,8 @@ void setup() {
   Wire.setTimeOut(20);                 // ms; a stuck display bus must not hold up the board
   lcd.begin(Wire);
   if (lcd.present()) Serial.printf("LCD found at 0x%02X\n", lcd.address()); else Serial.println("LCD not found (0x3F, 0x27)");
-  lcd.setRow(0, "Akilli Su Sistemi");
-  lcd.setRow(1, "Basliyor...");
+  lcd.setRow(0, "Smart Water System");
+  lcd.setRow(1, "Starting...");
   lcd.refresh();
 #endif
 

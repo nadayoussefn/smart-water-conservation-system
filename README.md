@@ -44,7 +44,7 @@ smart-water-system-v2/
 ├── frontend/                the website (see frontend/README.md)
 ├── esp32/smart_water_node/  ESP32 firmware for the test rig
 ├── tools/                   simulator, device registration, firmware flashing
-├── docs/                    wiring (Turkish), API changes, plan
+├── docs/                    wiring, API changes, plan, wiring guide (Turkish)
 ├── tests/                   pytest suite
 ├── FRONTEND_GUIDE.md        how the website team uses the API (JS examples)
 ├── config.py  run.py  wsgi.py  schema.sql

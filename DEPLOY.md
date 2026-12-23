@@ -36,7 +36,7 @@ fix it under **Environment** and save.
   run the tool above.
 - Firmware 2.2 or newer is needed: it checks the https certificate, keeps one connection open and talks to
   the server in a separate task, so a sleeping server does not delay the pump protection. While the server
-  wakes up, the Serial Monitor shows a few `Server error` lines and the display "Sunucu yok".
+  wakes up, the Serial Monitor shows a few `Server error` lines and the display "No server".
 
 ## Limits of the free plans
 
