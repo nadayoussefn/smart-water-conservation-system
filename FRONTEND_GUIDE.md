@@ -4,7 +4,8 @@ Send this to the frontend team. The backend is a REST API that returns JSON.
 It works with any website stack (plain HTML/JS, React, Vue...). CORS is enabled.
 
 **Base URL:** `http://<backend-PC-IP>:5000` during development.
-All endpoint details are in `README.md`, sections 5 to 7.
+All endpoint details are in `README.md`, sections 5 to 7, and `docs/API_CHANGES.md`.
+The finished website is in `frontend/`.
 
 ## 1. Login and keep the token
 
@@ -55,7 +56,7 @@ async function refresh() {
   try {
     const live = await api(`/api/live?after_alert_id=${lastAlertId}`);
     for (const d of live.devices) {
-      // update the device card: d.flow_rate, d.pressure, d.valve_state, d.online, d.leak_detected
+      // update the device card: d.flow_rate, d.pressure, d.pump_state, d.tank_volume_l, d.online, d.leak_detected
     }
     document.querySelector("#alert-badge").textContent = live.open_alerts;
     if (!firstLoad) {
@@ -115,17 +116,18 @@ For usage bar charts (litres per day/week/month and savings), use
 `GET /api/devices/<id>/reports?period=daily&count=7` and plot `buckets[].liters`
 (and `saved_liters` if a baseline is set). `GET /api/reports` is the same for all devices together.
 
-## 4. Valve buttons
+## 4. Pump buttons
 
 ```js
-async function setValve(deviceId, action) {       // "OPEN" or "CLOSE"
-  await api(`/api/devices/${deviceId}/valve`, { method: "POST", body: JSON.stringify({ action }) });
-  // The ESP32 runs it on its next report (about 2 s). The next refresh() shows the new valve_state.
+async function setPump(deviceId, action) {        // "ON" or "OFF"
+  await api(`/api/devices/${deviceId}/pump`, { method: "POST", body: JSON.stringify({ action }) });
+  // The ESP32 runs it on its next report (about 2 s). The next refresh() shows the new pump_state.
 }
 ```
 
-Show "Closing..." until `valve_state` changes. `GET /api/devices/<id>/status`
-shows a `pending_command` while it is waiting.
+Show "Stopping..." until `pump_state` changes, and give up after about 20 s: the board can refuse a
+command (relay not configured, or an ON that was sent while the board was switched off).
+`GET /api/devices/<id>/status` shows a `pending_command` while it is waiting.
 
 ## 5. Alerts page
 
@@ -140,7 +142,7 @@ shows a `pending_command` while it is waiting.
 |---|---|
 | Login / Register | `POST /api/auth/login`, `POST /api/auth/register` |
 | Dashboard | `GET /api/live` (every 3 s), `GET /api/dashboard` (every 30 s) |
-| Device detail | `GET /api/devices/<id>`, `/chart`, `/status`, valve buttons |
+| Device detail | `GET /api/devices/<id>`, `/chart`, `/status`, pump buttons |
 | Readings table | `GET /api/devices/<id>/readings?limit=50&offset=0` |
 | Alerts | `GET /api/alerts`, acknowledge |
 | Reports | `GET /api/reports?period=daily|weekly|monthly` or per device |

@@ -22,7 +22,7 @@ raporlanır ve bir sonraki faz için onay beklenir.
 | DN10 basınç sensörü | 5 V besleme, 0,5–4,5 V çıkış, 0–1,2 MPa (0–12 bar) |
 | AW500S pompa | 24 V, 920 mA, 22 W, **2 telli (+/−)** → sadece aç/kapa |
 | Depo | 10 L düz damacana |
-| Load cell (Senaryo B, kesin değil) | Damacananın altında; genelde HX711 yükselteç kartıyla okunur. Kapasite ≥ 20 kg önerilir (10 kg su + damacana + pay) |
+| Load cell (Senaryo B, **kesinleşti: 2026-12-23**) | Damacananın altında; genelde HX711 yükselteç kartıyla okunur. Kapasite ≥ 20 kg önerilir (10 kg su + damacana + pay) |
 
 AW500S datasheet eğrisi (yaklaşık, grafikten okunmuştur):
 
@@ -40,7 +40,7 @@ direnç + 3,3 V kıskaç diyotla korunur.
 | Konu | Karar |
 |---|---|
 | Pompa kontrolü | Sabit 24 V'ta AÇ/KAPA. Hız kontrolü yok (2 telli pompa) |
-| Pompa sürücüsü | Henüz belli değil. Önerilen: optokuplörlü MOSFET modülü (çift AOD4184/D4184) + flyback diyot. Firmware'de `PUMP_ACTIVE_HIGH` ayarı ile her iki tür desteklenir |
+| Pompa sürücüsü | **Röle modülü** (karar: 2026-12-22; önceki öneri MOSFET'ti). 5 V bobinli, COM/NO bağlantısı + flyback diyot. Tetik yönü firmware'de `PUMP_RELAY` ile ayarlanır. |
 | Bağlantı ve pin planı | Claude belirler (aşağıda) |
 | Musluk/kaçak suyunun gideceği yer | Henüz karar yok → cihaz ayarı: `tank` / `container` / `unknown` |
 | Depo seviyesi | **İki senaryo birlikte hazırlanır**, ikisi de baştan çalışır: A = tahmin (load cell yok), B = load cell ile ölçüm. Cihaz ayarı `tank_level_source`: `estimate` / `load_cell`. Kesinleşince iptal olan yorum satırına alınır |
@@ -56,7 +56,7 @@ direnç + 3,3 V kıskaç diyotla korunur.
 | Akış-1 (musluk) | 27 | Kesme girişi; 5 V sinyal ise 10k/20k bölücü |
 | Akış-2 (dönüş) | 26 | Kesme girişi; aynı not |
 | Basınç | 34 | ADC1 (WiFi ile çalışır), 0 dB, bölücüsüz, kıskaç korumalı |
-| Pompa sürücüsü | 25 | Aktif HIGH önerilir: açılış/reset sırasında LOW → pompa kapalı |
+| Pompa rölesi | 25 | Reset sırasında pin boşta → röle bırakık, pompa kapalı. HIGH / LOW tetik modüle göre ayarlanır |
 | Load cell HX711 DT (Senaryo B) | 32 | Veri |
 | Load cell HX711 SCK (Senaryo B) | 33 | Saat |
 
@@ -150,7 +150,11 @@ Q_kaçak ≈ Q_beklenen − q_musluk − q_dönüş
   kalibrasyonu, pompa çıkışı (`PUMP_ACTIVE_HIGH`), yerel güvenlik (sunucuya
   ulaşılamazken kuru çalışmada pompayı durdurma), yeni payload ve komutlar.
   Load cell `HAS_LOAD_CELL` ayarıyla açılır/kapanır (HX711, çoklu örnek ortalaması, dara).
-- `docs/WIRING.md`: pin tablosu, MOSFET/diyot/besleme, akış sinyali bölücüsü, basınç koruması.
+- Firmware 2.2.0 (2026-12-23): https sunucu desteği ve ayrı ağ görevi (sunucu cevap vermese de koruma,
+  ölçüm ve ekran çalışır).
+- Firmware 2.1.0 (2026-12-23): load cell varsayılan açık, 20x4 I2C ekran (GPIO21/22), röle yönü
+  `PUMP_RELAY`, WiFi ve anahtar `secrets.h` içinde. Karta henüz yüklenmedi.
+- `docs/WIRING.md`: pin tablosu, röle/diyot/besleme, akış sinyali bölücüsü, basınç koruması.
 
 **Faz 4 bulgusu (simülasyon):** musluk açılınca basınç ~%40 düşüyor (0.25 → 0.15 bar),
 kaçak musluğu ise ~%20. Değiştirilmemiş `PRESSURE_DROP` kuralı (%30, kritik) normal musluk
@@ -192,7 +196,7 @@ alınacak. O zamana kadar geçici çözüm: `pressure_drop_percent = 60`. Testle
 
 ## 4. Açık konular
 
-- Pompa sürücüsünün türü (sadece `PUMP_ACTIVE_HIGH` ayarını etkiler).
+- Röle modülünün modeli ve tetik yönü (sadece `PUMP_RELAY` ayarını etkiler).
 - Musluk ve kaçak suyunun nereye gideceği.
 - Kaçak miktarı doğruluk hedefi.
 - YF-S201 sinyal çıkış seviyesinin ölçülmesi (5 V ise bölücü gerekir).
