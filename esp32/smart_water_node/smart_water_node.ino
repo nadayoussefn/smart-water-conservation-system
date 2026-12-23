@@ -89,7 +89,7 @@ const unsigned long DRY_RUN_MS = 6000;
 const float DRY_PRESSURE_BAR = 0.05;
 const float NO_FLOW_LPM = 0.5;
 
-const char* FIRMWARE = "2.2.0";
+const char* FIRMWARE = "2.3.0";
 std::atomic<unsigned long> REPORT_MS{2000};       // measuring and reporting interval; the server can change it
 
 // ------------------------------------------------------------------ state
@@ -237,13 +237,13 @@ void prepareDisplay(float pressure, float tapLpm, float returnLpm, TankState tan
 #endif
 }
 
-void rememberAlarms(JsonVariant findings) {
+void rememberAlarms(JsonVariant findings, float leakLpm) {
   serverAlarm[0] = 0;
   serverAlarmCritical = false;
   for (JsonVariant f : findings.as<JsonArray>()) {
     bool critical = strcmp(f["severity"] | "", "critical") == 0;
     if (serverAlarm[0] && !(critical && !serverAlarmCritical)) continue;   // keep the first, critical wins
-    snprintf(serverAlarm, sizeof(serverAlarm), "%s", alarmText(f["type"] | ""));
+    alarmRow(serverAlarm, f["type"] | "", leakLpm);
     serverAlarmCritical = critical;
   }
 }
@@ -320,7 +320,7 @@ void reportOnce(HTTPClient& http) {
     if (valid) {
       unsigned long seconds = reply["next_report_in_s"] | 0UL;
       if (seconds >= 1 && seconds <= 60) REPORT_MS = seconds * 1000;
-      rememberAlarms(reply["findings"]);
+      rememberAlarms(reply["findings"], reply["leak_flow_lpm"] | 0.0f);
       JsonVariant cmd = reply["command"];
       if (!cmd.isNull()) {
         commandId = cmd["id"].as<int>();

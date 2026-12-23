@@ -10,7 +10,7 @@ from sqlalchemy import or_
 
 from ..extensions import db
 from ..models import Alert, Reading, utcnow
-from . import pump, pump_safety
+from . import leak_estimate, pump, pump_safety
 # from . import valve                  # REMOVED HARDWARE: valve (replaced by the pump)
 from .leak_detection import LeakSettings, detect_leaks
 
@@ -122,7 +122,8 @@ def _recent_history(device, now):
     """Readings of the last minutes, newest first (for the pump/tank checks)."""
     return (Reading.query
             .with_entities(Reading.recorded_at, Reading.pump_state, Reading.pressure,
-                           Reading.flow_rate, Reading.return_flow_lpm, Reading.tank_weight_g)
+                           Reading.flow_rate, Reading.return_flow_lpm, Reading.tank_weight_g,
+                           Reading.volume_liters)
             .filter(Reading.device_id == device.id, Reading.recorded_at >= now - HISTORY_WINDOW)
             .order_by(Reading.recorded_at.desc(), Reading.id.desc())
             .limit(400).all())
@@ -153,6 +154,47 @@ def _recent_load_cell_l(device, history):
     return out
 
 
+MAX_GAP = timedelta(seconds=30)
+CALIBRATION_TIMEOUT = timedelta(minutes=30)
+LEAK_READINGS = 40     # readings looked at for one leak estimate
+START_READINGS = 3     # skipped after the pump starts: the hoses are still filling
+
+
+def leak_sample(r):
+    """A stored reading (row or Reading) as input for leak_estimate."""
+    return leak_estimate.Sample(r.recorded_at.timestamp(), r.pressure, r.flow_rate, r.return_flow_lpm,
+                                r.volume_liters or 0.0, r.tank_weight_g)
+
+
+def calibration_running(device, now):
+    return device.leak_cal_started_at is not None and now - device.leak_cal_started_at < CALIBRATION_TIMEOUT
+
+
+def _leak(device, payload, tap_volume, history, now):
+    """Leak estimate for a reading of the rig with the pump running."""
+    def delivering(pressure, tap, ret):   # a pump that sucks air is a dry run, not a leak
+        return pressure >= device.pump_min_pressure_bar or tap + ret >= device.no_flow_lpm
+
+    if calibration_running(device, now) or not delivering(
+            payload["pressure"], payload["flow_rate"], payload["return_flow_lpm"]):
+        return leak_estimate.Estimate()
+    samples = [leak_estimate.Sample(now.timestamp(), payload["pressure"], payload["flow_rate"],
+                                    payload["return_flow_lpm"], tap_volume, payload["tank_weight_g"])]
+    newer = now
+    for r in history[:LEAK_READINGS]:   # only the current uninterrupted run of the pump
+        if (r.pump_state != "ON" or r.return_flow_lpm is None or newer - r.recorded_at > MAX_GAP
+                or not delivering(r.pressure, r.flow_rate, r.return_flow_lpm)):
+            break
+        samples.append(leak_sample(r))
+        newer = r.recorded_at
+    if len(samples) <= LEAK_READINGS:
+        del samples[-START_READINGS:]
+    if not samples:
+        return leak_estimate.Estimate()
+    return leak_estimate.evaluate(samples[::-1], device.pump_curve, device.leak_scale_usable,
+                                  device.leak_warn_lpm, device.leak_alarm_lpm)
+
+
 def _cooldown_active(device, alert_type, now):
     minutes = current_app.config["ALERT_COOLDOWN_MINUTES"]
     return db.session.query(Alert.id).filter(
@@ -171,15 +213,21 @@ def process_reading(device, data):
     tz = ZoneInfo(current_app.config["TIMEZONE"])
     local_time = now.replace(tzinfo=timezone.utc).astimezone(tz)
 
+    history = _recent_history(device, now)
+    tap_volume = _volume(device, payload["flow_rate"], now, payload["volume_liters"])
     pump_off = payload["pump_state"] == "OFF"
+    # The rig reports the return flow too, so its leak is estimated from the water balance
+    # (leak_estimate.py) instead of guessed from the pressure alone.
+    rig_running = payload["pump_state"] == "ON" and payload["return_flow_lpm"] is not None
+    leak = _leak(device, payload, tap_volume, history, now) if rig_running else leak_estimate.Estimate()
     if pump_off:
         # Pump stopped: pressure and both flows fall to ~0 by design. Running the leak
-        # rules on that would report every stop as a pressure drop, so they are skipped
-        # (the rules themselves are unchanged; the leak algorithm is reworked in Faz 6).
+        # rules on that would report every stop as a pressure drop, so they are skipped.
         findings = []
     else:
-        # Pressures recorded while the pump was OFF are not a valid baseline.
-        recent = [p for (p,) in db.session.query(Reading.pressure)
+        # Pressures recorded while the pump was OFF are not a valid baseline. On the rig the
+        # PRESSURE_DROP rule is not used: opening the tap lowers the pressure by about 40 %.
+        recent = [] if rig_running else [p for (p,) in db.session.query(Reading.pressure)
                   .filter(Reading.device_id == device.id,
                           or_(Reading.pump_state.is_(None), Reading.pump_state != "OFF"))
                   .order_by(Reading.recorded_at.desc()).limit(5)]
@@ -191,17 +239,19 @@ def process_reading(device, data):
             flow_rate=payload["flow_rate"], pressure=payload["pressure"],
             leak_sensor=payload["leak_sensor"], settings=settings, local_time=local_time,
             recent_pressures=recent, flowing_since=flowing_since, now=now,
-        )
+        ) + leak.findings
 
     leak_findings = findings
-    tap_volume = _volume(device, payload["flow_rate"], now, payload["volume_liters"])
+    # Below the warning limit the estimate may be a small calibration error, which would add up.
+    leak_volume = None
+    if leak.flow_lpm is not None:
+        leak_volume = _volume(device, leak.flow_lpm, now, None) if leak.flow_lpm >= device.leak_warn_lpm else 0.0
     return_volume = payload["return_volume_l"]
     if return_volume is None and payload["return_flow_lpm"] is not None:
         return_volume = _volume(device, payload["return_flow_lpm"], now, None)
 
     # Pump and tank checks (Faz 3). Uses the readings of the last few minutes.
-    history = _recent_history(device, now)
-    tank = pump_safety.tank_level(device, payload["tank_weight_g"], tap_volume,
+    tank = pump_safety.tank_level(device, payload["tank_weight_g"], tap_volume + (leak_volume or 0.0),
                                   _recent_load_cell_l(device, history))
     findings = leak_findings + pump_safety.check(
         payload["pump_state"], payload["pressure"], payload["flow_rate"], payload["return_flow_lpm"],
@@ -216,6 +266,7 @@ def process_reading(device, data):
         local_stop_reason=payload["local_stop_reason"],
     )
 
+    leak_detected = any(f.type != "LEAK_SUSPECTED" for f in leak_findings)
     reading = Reading(
         device_id=device.id,
         flow_rate=payload["flow_rate"],
@@ -224,7 +275,8 @@ def process_reading(device, data):
         # Consumption = tap water only (sensor 1). Return-line water goes back to the tank.
         volume_liters=tap_volume,
         # valve_state=payload["valve_state"],   # REMOVED HARDWARE: valve
-        leak_detected=bool(leak_findings),
+        # LEAK_SUSPECTED can also be a tap that is only just open: an alert, but not "a leak".
+        leak_detected=leak_detected,
         recorded_at=now,
         return_flow_lpm=payload["return_flow_lpm"],
         return_volume_l=return_volume,
@@ -232,6 +284,9 @@ def process_reading(device, data):
         tank_weight_g=payload["tank_weight_g"],
         tank_volume_l=tank.volume_l,
         tank_source=tank.source,
+        leak_flow_est_lpm=round(leak.flow_lpm, 2) if leak.flow_lpm is not None else None,
+        leak_volume_est_l=leak_volume,
+        leak_source=leak.source,
     )
     db.session.add(reading)
     db.session.flush()
@@ -276,7 +331,9 @@ def process_reading(device, data):
 
     return {
         "reading_id": reading.id,
-        "leak_detected": bool(leak_findings),
+        "leak_detected": leak_detected,
+        "leak_flow_lpm": reading.leak_flow_est_lpm,
+        "leak_source": leak.source,
         "findings": [f.to_dict() for f in findings],
         "new_alert_ids": [a.id for a in new_alerts],
         "command": pump.command_payload(command),

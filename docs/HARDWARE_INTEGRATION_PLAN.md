@@ -158,9 +158,7 @@ Q_kaçak ≈ Q_beklenen − q_musluk − q_dönüş
 
 **Faz 4 bulgusu (simülasyon):** musluk açılınca basınç ~%40 düşüyor (0.25 → 0.15 bar),
 kaçak musluğu ise ~%20. Değiştirilmemiş `PRESSURE_DROP` kuralı (%30, kritik) normal musluk
-kullanımını kaçak sanıp pompayı durduruyor ve kaçağı hiç görmüyor. Kural Faz 6'da ele
-alınacak. O zamana kadar geçici çözüm: `pressure_drop_percent = 60`. Testlerde iki
-`xfail(strict=True)` ile kayıtlı (`tests/test_simulator.py`).
+kullanımını kaçak sanıp pompayı durduruyor ve kaçağı hiç görmüyor. **(Faz 6'da çözüldü.)**
 
 ### Faz 5 — Kalibrasyon (gerçek düzenek)
 
@@ -172,7 +170,17 @@ alınacak. O zamana kadar geçici çözüm: `pressure_drop_percent = 60`. Testle
 - Senaryo B: load cell darası (boş damacana) ve bilinen ağırlıkla kalibrasyon;
   pompa çalışırken titreşim/çalkantı gürültüsünün ölçülmesi.
 
-### Faz 6 — Kaçak algoritması (ayrı onay ile)
+### Faz 6 — Kaçak algoritması (onay: 2026-12-23, yazıldı; gerçek düzenekte denenmedi)
+
+**Karar (2026-12-23):** musluk ve kaçak suyu ayrı kaba gider, depoya sadece dönüş hattı döner. Load cell miktarı
+ölçer, pompa eğrisi hızlı tepki verir; erken durdurma için ikisi birbirini doğrular.
+
+**Uygulanan** (`app/services/leak_estimate.py`): `kaçak = f(basınç) − musluk − dönüş` (B kademesi) ve su ayrı
+kaba gidiyorsa load cell (C kademesi). A kademesi (sabit taban) yazılmadı: baştan beri olan bir kaçağı normal
+sayardı. f, kaçak musluğu kapalıyken `tools/calibrate_leak.py` ile ölçülür.
+Simülasyon sonuçları `tests/test_leak_estimate.py` içinde. Kalan: gerçek kalibrasyon ve kaba su alarak doğrulama.
+
+Planlanan:
 
 - A kademesi (sabit taban) ve B kademesi (`f(basınç)`).
 - Senaryo B + su kaplara gidiyorsa C kademesi: depodaki azalma hızından doğrudan

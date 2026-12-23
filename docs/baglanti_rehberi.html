@@ -336,6 +336,7 @@ footer{color:var(--mute);font-size:15px}
     <tr><td>2,4 GHz WiFi anteni</td><td>1</td><td>IPEX / U.FL uçlu (MHF1 de denir). Kartın kendi anteni olmadığı için gerekli.</td></tr>
     <tr><td>YF-S201 akış sensörü</td><td>2</td><td>Biri musluk hattına, biri dönüş hattına. Gövdedeki ok suyun akış yönünde olmalı.</td></tr>
     <tr><td>Basınç sensörü</td><td>1</td><td>5 V beslemeli, 0,5–4,5 V çıkışlı, 0–1,2 MPa. Pompa çıkışına, ilk ayrımdan önce.</td></tr>
+    <tr><td>Su kabı</td><td>1</td><td>En az 10 litre. Musluk ve kaçak suyu buraya akar. Terazinin üstünde ya da ona değecek şekilde durmamalı.</td></tr>
     <tr><td>AW500S pompa</td><td>1</td><td>24 V, 0,92 A, 22 W, 2 kablolu (sadece aç/kapa).</td></tr>
     <tr><td>Röle modülü <span class="warn">⚠</span></td><td>1</td><td>Tek kanal, <strong>5 V bobinli</strong> (üstünde SRD-05VDC gibi yazar), kontağı en az 30 VDC 5 A. "H / L" tetik jumper'ı olan ve 3,3 V ile çalışan model en kolayı.</td></tr>
     <tr><td>24 V güç kaynağı</td><td>1</td><td>En az 2 A (pompanın kalkış akımı için pay).</td></tr>
@@ -447,6 +448,8 @@ footer{color:var(--mute);font-size:15px}
     <div class="head"><h3>Load cell</h3><label class="chk"><input type="checkbox" id="st6"> Bitti</label></div>
     <ul>
      <li>Load cell'i iki düz plakanın arasına vidala: bir ucu alt plakaya, diğer ucu üst plakaya. Ortası boşta kalmalı ki esneyebilsin. Üstündeki ok aşağıyı göstermeli, damacana üst plakanın ortasında durmalı.</li>
+     <li><strong>Hortumlar teraziyi çekmesin.</strong> Depoya giren ve çıkan hortumları gevşek bırak ve terazinin dışında bir yere tuttur. Gergin hortum kaçak ölçümünü bozar.</li>
+     <li><strong>Musluk ve kaçak suyu depoya dönmez, ayrı kaba akar.</strong> Depoya sadece dönüş hattı geri gelir. Load cell kaçağı deponun hafiflemesinden bu sayede ölçer.</li>
      <li>HX711: <strong>VCC → 3V3</strong> (5 V değil, yoksa veri ucu 5 V olur), GND → − hattı, DT → GPIO32, SCK → GPIO33.</li>
      <li>Load cell'in 4 kablosu → E+, E−, A+, A−. <span class="warn">⚠</span> Renkler modele göre değişir; çoğunda kırmızı E+, siyah E−, yeşil A+, beyaz A−.</li>
      <li>İleride ağırlık eksi okunursa A+ ile A−'nin yerini değiştirmek yeterli.</li>

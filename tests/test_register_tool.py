@@ -52,6 +52,9 @@ def test_registers_and_keeps_wifi(client, user, run):
     assert client.get("/api/device/config", headers={"X-API-Key": key}).status_code == 200
     assert key not in out and "password123" not in out
 
+    settings = client.get("/api/devices", headers=user).get_json()["devices"][0]["settings"]
+    assert settings["water_destination"] == "container" and settings["tank_level_source"] == "load_cell"
+
     # again: asks before replacing the key
     code, same, _ = run(email, "password123", answer="n")
     assert code == 1 and key_of(same) == key

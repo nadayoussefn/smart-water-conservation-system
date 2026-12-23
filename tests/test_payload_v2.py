@@ -90,11 +90,12 @@ def test_pump_off_readings_do_not_raise_pressure_alarms(client, user, device):
     assert client.get("/api/alerts", headers=user).get_json()["total"] == 0
 
 
-def test_pressure_drop_rule_still_works_while_pump_runs(client, device):
+def test_pressure_drop_rule_still_works_for_boards_without_return_flow(client, device):
+    """Boards that report the return flow use the leak estimate instead (test_leak_estimate.py)."""
     _, key = device
     for _ in range(4):
-        post(client, key, **v2(pressure=0.30, tap_flow_lpm=2.0))
-    body = post(client, key, **v2(pressure=0.15, tap_flow_lpm=2.0)).get_json()
+        post(client, key, **v2(pressure=0.30, tap_flow_lpm=2.0, return_flow_lpm=None))
+    body = post(client, key, **v2(pressure=0.15, tap_flow_lpm=2.0, return_flow_lpm=None)).get_json()
     assert "PRESSURE_DROP" in [f["type"] for f in body["findings"]]
 
 

@@ -17,6 +17,8 @@ import urllib.error
 import urllib.request
 
 ONLINE = "https://smart-water-backend-0581.onrender.com"
+# How the test rig is built: the load cell weighs the tank, tap and leak water go to a separate container.
+RIG_SETTINGS = {"water_destination": "container", "tank_level_source": "load_cell"}
 SKETCH = pathlib.Path(__file__).resolve().parents[1] / "esp32" / "smart_water_node"
 
 
@@ -52,7 +54,7 @@ def get_key(server, token, uid, name):
         if reply["devices"]:
             print("Note: the website shows only the first device of an account, and yours already has one:",
                   ", ".join(d["name"] or d["device_uid"] for d in reply["devices"]))
-        status, reply = call(server, "POST", "/api/devices", {"device_uid": uid, "name": name}, token)
+        status, reply = call(server, "POST", "/api/devices", {"device_uid": uid, "name": name, "settings": RIG_SETTINGS}, token)
         device_id = reply.get("device", {}).get("id")
     if status not in (200, 201):
         raise RuntimeError(reply.get("error", f"HTTP {status}"))
@@ -92,6 +94,7 @@ def main():
         print("PROBLEM:", e)
         return 1
     print(f"Done: device {device_id}. Its key is in esp32/smart_water_node/secrets.h (not shown, not in git).")
+    print("Until the load cell is calibrated (docs/WIRING.md), the website shows a load cell warning.")
     print("Next: fill in the WiFi name and password there and run tools/flash_esp32.py")
     return 0
 
