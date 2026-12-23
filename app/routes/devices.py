@@ -364,7 +364,7 @@ def device_report(device_id):
     try:
         report = consumption_report([device.id], request.args.get("period", "daily"),
                                     request.args.get("count", 7, type=int),
-                                    device.baseline_daily_liters)
+                                    {device.id: device.baseline_daily_liters} if device.baseline_daily_liters else None)
     except ValueError as e:
         return error(str(e))
     report["device_id"] = device.id

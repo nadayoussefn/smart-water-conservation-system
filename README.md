@@ -180,7 +180,8 @@ Pump, tank and load cell settings: `docs/API_CHANGES.md`.
 
 Report buckets contain `liters`, `cubic_meters`, `cost`, `peak_flow_lpm`,
 `readings`, `alerts`, and when a baseline is set `baseline_liters`,
-`saved_liters`, `saved_percent`, `saved_cost`. Price comes from `WATER_PRICE_PER_M3`.
+`saved_liters`, `saved_percent`, `saved_cost`. Savings only count days with readings;
+the first day and today count for the part of the day that was measured. Price comes from `WATER_PRICE_PER_M3`.
 
 ## 7. Leak detection rules
 

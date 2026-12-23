@@ -112,11 +112,12 @@ def live():
 def all_devices_report():
     """Combined report for all of the user's devices: ?period=daily|weekly|monthly&count=7"""
     devices = Device.query.filter_by(owner_id=int(get_jwt_identity())).all()
-    baselines = [d.baseline_daily_liters for d in devices if d.baseline_daily_liters]
-    baseline = sum(baselines) if baselines and len(baselines) == len(devices) else None
+    baselines = {d.id: d.baseline_daily_liters for d in devices if d.baseline_daily_liters}
+    if len(baselines) != len(devices):
+        baselines = None  # savings need the earlier usage of every device
     try:
         report = consumption_report([d.id for d in devices], request.args.get("period", "daily"),
-                                    request.args.get("count", 7, type=int), baseline)
+                                    request.args.get("count", 7, type=int), baselines)
     except ValueError as e:
         return error(str(e))
     return jsonify(report)

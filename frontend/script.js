@@ -470,11 +470,17 @@ if (currentPage === "home") {
                 const lastWeek = weeks[weeks.length - 2].liters;
                 const thisWeek = weeks[weeks.length - 1].liters;
                 const saved = lastWeek - thisWeek;
-                const percent = lastWeek > 0 ? Math.round(Math.abs(saved) / lastWeek * 100) : 0;
+                const percent = Math.round(Math.abs(saved) / lastWeek * 100);
                 const amount = litresText(Math.abs(saved));
                 const title = document.getElementById("week-title");
                 const text = document.getElementById("week-text");
-                if (saved >= 0) {
+                if (!lastWeek) {
+                    // Nothing used last week: there is nothing to compare with
+                    title.textContent = t("Bu haftaki tüketim: " + litresText(thisWeek) + " litre",
+                        "This week: " + litresText(thisWeek) + " litres");
+                    text.textContent = t("Karşılaştırma için geçen haftaya ait veri yok.",
+                        "No data from last week to compare with.");
+                } else if (saved >= 0) {
                     title.textContent = t("Bu hafta %" + percent + " daha az su", percent + "% less water this week");
                     text.textContent = t("Geçen haftaya göre yaklaşık " + amount + " litre tasarruf ettiniz.",
                         "You saved about " + amount + " litres compared to last week.");
