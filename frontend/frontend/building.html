@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whole building simulation</title>
+<meta name="claude:search" content="An interactive simulation and small game about water leaks in a building with eight flats, each with its own leak detector. Start leaks and watch the leaking flat turn red, race the system to find a leak in the dark with a torch, or play a whole day in 60 seconds with day and night. Compares the water lost with and without the system. Drawn as a cutaway apartment block.">
+<style>
+/* Same colours as style.css. This page is one file and needs no login. */
+:root {
+    --bg: #F2F6FA; --ink: #0B2E59; --muted: #4A5868; --card: #fff; --line: #DDE5EE;
+    --blue: #1673C8; --red: #B3261E; --amber: #8A5300; --green: #1F8A5B; --oktext: #1A7A50;
+    --sky1: #A9D3F2; --sky2: #E4F1FB; --hill: #9CC9A8; --ground: #5E7F68;
+    --brick: #C9785A; --brick2: #A85C42; --roof: #0B2E59;
+    --wall: #FFF3DC; --wall2: #E6F0E8; --floor: #C79A6B; --wood: #A8754A; --glass: #BFE0F5;
+    --pipe: #6F8496; --water: #1E8FE0; --redwall: #E5392F; --amberwall: #F7B944;
+}
+body.dark, :root[data-theme=dark] body {
+    --bg: #0E1621; --ink: #E6EEF7; --muted: #9FB0C3; --card: #172231; --line: #2C3D52; --oktext: #4CC38A;
+    --blue: #2F86D6; --sky1: #0B1B33; --sky2: #24497A; --hill: #1D3B3A; --ground: #16292A;
+    --brick: #7C4636; --brick2: #5E3327; --roof: #07101D;
+    --wall: #F3DDB0; --wall2: #CFDDD2; --glass: #27466B;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 Arial, sans-serif; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); }
+h1 { font-size: 32px; line-height: 1.05; margin: 0; }
+h2 { font-size: 20px; margin: 0; }
+p { margin: 0; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.muted { color: var(--muted); font-size: 14px; }
+
+/* ---------- The building ---------- */
+.scene {
+    background: linear-gradient(var(--sky1), var(--sky2) 80%);
+    padding: 20px 16px 0; display: flex; flex-direction: column; justify-content: flex-end;
+    position: relative; overflow: hidden;
+}
+.night { position: absolute; inset: 0; opacity: 0; background:
+    radial-gradient(circle at 12% 14%, #fff 0 1.5px, transparent 2px), radial-gradient(circle at 30% 7%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 5% 42%, #fff 0 1px, transparent 2px), radial-gradient(circle at 91% 20%, #fff 0 1.5px, transparent 2px),
+    radial-gradient(circle at 96% 48%, #fff 0 1px, transparent 2px), radial-gradient(circle at 72% 5%, #fff 0 1px, transparent 2px),
+    linear-gradient(#081428, #1D3A66 85%); }
+.orb { position: absolute; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #FFD45C; }
+.orb.moon { background: #E9EEF6; box-shadow: inset -12px -4px 0 #B9C6D8; }
+.scene::before {
+    content: ""; position: absolute; left: -10%; right: -10%; bottom: -60px; height: 220px;
+    background: var(--hill); border-radius: 50% 50% 0 0;
+}
+.building { position: relative; width: 100%; max-width: 720px; margin: 0 auto; }
+.roof {
+    background: var(--roof); color: #fff; height: 40px; margin: 0 -6px; border-radius: 10px 10px 0 0;
+    display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 15px;
+}
+.floors {
+    position: relative; background: var(--brick); padding: 8px; display: grid; gap: 8px 0;
+    grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr);
+    border-right: 10px solid var(--brick2);
+}
+.riser { grid-column: 2; grid-row: 1 / 5; position: relative; margin: 0 5px -8px; background: var(--pipe); border-radius: 6px 6px 0 0; overflow: hidden; }
+.riser::after {
+    content: ""; position: absolute; inset: 0 3px -40px;
+    background: repeating-linear-gradient(var(--water) 0 14px, #8CCBF5 14px 20px);
+    animation: rise 1s linear infinite;
+}
+@keyframes rise { to { transform: translateY(-20px); } }
+
+.flat {
+    font: inherit; color: var(--ink); text-align: left; padding: 0; border: 0; cursor: pointer; display: block;
+    background: var(--card); border-radius: 6px; overflow: hidden; position: relative;
+}
+.flat svg { display: block; width: 100%; height: auto; }
+.flat.left svg { transform: scaleX(-1); }
+.flat[aria-pressed=true] { outline: 4px solid #fff; outline-offset: -1px; box-shadow: 0 0 0 7px var(--blue); z-index: 1; }
+.flat:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.tag { display: flex; justify-content: space-between; gap: 6px; padding: 5px 8px; font-size: 14px; font-weight: bold; }
+.tag span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ok .tag span + span { color: var(--oktext); }
+.wall { fill: var(--wall); transition: fill .4s; }
+.bath .wall { fill: var(--wall2); }
+.leak .wall { fill: var(--redwall); }
+.leak .tag { background: var(--red); color: #fff; }
+.warn .wall { fill: var(--amberwall); }
+.warn .tag { background: var(--amber); color: #fff; }
+.leak .led { fill: #fff; }
+.warn .led { fill: #FFE08A; }
+.led { fill: #4FE3A1; }
+.pipe { fill: none; stroke: var(--pipe); stroke-width: 7; stroke-linejoin: round; }
+.inpipe { fill: none; stroke: var(--water); stroke-width: 3; stroke-dasharray: 9 4; stroke-linejoin: round; }
+.dry .inpipe { stroke: none; }
+.inpipe, .stream { animation: flow .5s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -13; } }
+.stream { stroke: var(--water); stroke-width: 4; stroke-dasharray: 9 4; }
+.stream, .person, .drip { visibility: hidden; }
+.using .stream, .using .person, .home .person, .leaking .drip { visibility: visible; }
+.drip circle { fill: var(--water); animation: drop .8s ease-in infinite; }
+.drip circle:nth-child(2) { animation-delay: -.27s; }
+.drip circle:nth-child(3) { animation-delay: -.54s; }
+@keyframes drop { from { transform: translateY(0); } to { transform: translateY(74px); } }
+.leak .drip circle, .leak .puddle { fill: #9BD6FF; }
+.puddle { fill: var(--water); transform-origin: 72px 113px; transition: transform .6s; }
+
+.base {
+    background: var(--brick2); color: #fff; margin: 0 -6px; padding: 10px 14px; display: flex; gap: 12px;
+    align-items: center; font-size: 14px;
+}
+.base svg { width: 54px; flex: none; }
+.base b { font-size: 20px; }
+/* Night race: everything is dark except around the torch (mouse or finger) */
+.torch {
+    position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    background: radial-gradient(circle var(--r, 80px) at var(--x, 50%) var(--y, 50%), transparent 0 60%, rgba(4, 10, 22, .97) 100%);
+}
+.race .floors { touch-action: none; cursor: none; }
+.race .flat { cursor: none; }
+.race .flat[aria-pressed=true] { outline: 0; box-shadow: none; }
+.nope { animation: nope .35s; }
+@keyframes nope { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+.shade { fill: #0A1730; opacity: 0; transition: opacity .3s; }
+.asleep .shade { opacity: .8; }
+.away .shade { opacity: .3; }
+.leak .shade, .warn .shade { opacity: 0; }
+.zzz { position: absolute; top: 26%; left: 34%; font-weight: bold; font-size: 22px; color: #DCE8F6; pointer-events: none; visibility: hidden; }
+.left .zzz { left: 50%; }
+.asleep.ok .zzz { visibility: visible; }
+
+.ground { height: 22px; background: var(--ground); margin: 0 -400px; position: relative; }
+
+/* ---------- Controls ---------- */
+.modes button { flex: 1; line-height: 1.15; padding: 4px; }
+/* One bar for what the pump sends, one for where the water went */
+.bars { display: grid; gap: 6px; font-size: 14px; }
+.bar { display: flex; height: 30px; border-radius: 6px; overflow: hidden; background: var(--line); }
+.bar i { display: block; height: 100%; transition: width .3s; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.key span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; background: var(--c); }
+.c-pump { background: #0F5CA3; --c: #0F5CA3; } .c-tap { background: #1E8FE0; --c: #1E8FE0; }
+.c-ret { background: #8CCBF5; --c: #8CCBF5; } .c-miss { background: #E5392F; --c: #E5392F; }
+.key span { background: none; }
+.chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.chips b { text-align: center; padding: 8px 0; border-radius: 8px; background: var(--line); font-variant-numeric: tabular-nums; }
+.chips .ok { background: var(--green); color: #fff; } .chips .warn { background: var(--amber); color: #fff; } .chips .leak { background: var(--red); color: #fff; }
+.big { font-size: 26px; font-weight: bold; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 420px) { .score .big { font-size: 20px; } }
+.score div { background: var(--bg); border-radius: 12px; padding: 12px; }
+.score .win { background: var(--green); color: #fff; } .score .win .muted { color: #fff; }
+.side { padding: 22px 16px 32px; display: grid; gap: 16px; align-content: start; }
+.status { background: var(--green); color: #fff; border-radius: 14px; padding: 14px 16px; font-size: 20px; font-weight: bold; line-height: 1.25; }
+.status.leak { background: var(--red); }
+.status.warn { background: var(--amber); }
+.card { background: var(--card); border-radius: 18px; padding: 16px; display: grid; gap: 14px; }
+.btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+button.b { font: bold 15px/1.2 Arial, sans-serif; min-height: 48px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--blue); background: none; color: var(--ink); cursor: pointer; }
+button.b.main { background: var(--blue); color: #fff; }
+button.b.wide { grid-column: 1 / -1; }
+button.b:disabled { opacity: .45; cursor: default; }
+.seg { display: flex; background: var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg button { font: bold 14px Arial, sans-serif; min-height: 44px; min-width: 46px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); cursor: pointer; }
+.seg button[aria-pressed=true] { background: var(--card); }
+label { font-weight: bold; }
+input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--red); display: block; }
+dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; font-size: 15px; }
+dd { margin: 0; font-weight: bold; text-align: right; font-variant-numeric: tabular-nums; }
+.sum { border-top: 1px solid var(--line); padding-top: 6px; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 15px; }
+li { display: grid; grid-template-columns: 48px minmax(0, 1fr); }
+li time { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+@media (min-width: 900px) {
+    main { grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr); min-height: 100vh; }
+    .side { padding: 24px 24px 32px; }
+    .scene { padding-top: 24px; position: sticky; top: 0; height: 100vh; }   /* always in view */
+    .building { max-width: min(760px, 84vh - 190px); }
+}
+@media (prefers-reduced-motion: reduce) { .nope, .riser::after, .inpipe, .stream, .drip circle { animation: none; } }
+.home { color: var(--link, var(--blue)); font: bold 15px Arial, sans-serif; text-decoration: none; padding: 8px 0; }
+.home[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+    <section class="scene" id="scene" aria-label="Building">
+        <div class="night" id="night"></div><div class="orb" id="orb" hidden></div>
+        <div class="building">
+            <div class="roof" id="roof"></div>
+            <div class="floors" id="floors"><div class="riser"></div><div class="torch" id="torch" hidden></div></div>
+            <div class="base">
+                <svg viewBox="0 0 54 40" aria-hidden="true"><rect x="2" y="2" width="50" height="36" rx="6" fill="#DCE8F2"/><path d="M5 15q6-4 11 0t11 0 11 0 11 0v17a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#1E8FE0"/></svg>
+                <p><span id="meter-label"></span> <b id="meter"></b><br><span id="meter-note"></span></p>
+            </div>
+            <div class="ground"></div>
+        </div>
+    </section>
+
+    <section class="side">
+        <a class="home" id="home" href="login.html"></a>
+        <div class="row">
+            <h1 id="title"></h1>
+            <div class="seg" id="langs" role="group" aria-label="Language">
+                <button type="button" data-v="tr">TR</button><button type="button" data-v="en">EN</button>
+            </div>
+        </div>
+        <div class="seg modes" id="modes" role="group" aria-label="Mode">
+            <button type="button" data-v="free"></button><button type="button" data-v="race"></button><button type="button" data-v="day"></button>
+        </div>
+        <p id="intro"></p>
+        <p class="status" id="status" role="status"></p>
+
+        <div class="btns" id="play-box"><button type="button" class="b main wide" id="play"></button></div>
+
+        <div class="card" id="race-card">
+            <div class="score">
+                <div id="you-box"><span class="muted" id="you-label"></span><p class="big" id="you"></p></div>
+                <div id="sys-box"><span class="muted" id="sys-label"></span><p class="big" id="sys"></p></div>
+            </div>
+            <p class="muted" id="score"></p>
+        </div>
+
+        <div class="btns" id="random-box"><button type="button" class="b main wide" id="random"></button></div>
+
+        <div class="card" id="flat-card">
+            <div class="row"><h2 id="flat-name"></h2><span class="muted" id="flat-note"></span></div>
+            <div id="flat-controls">
+                <label for="leak" id="leak-label"></label>
+                <input type="range" id="leak" min="0" max="7" step="0.5" value="0">
+                <div class="btns">
+                    <button type="button" class="b" id="tap"></button>
+                    <button type="button" class="b" id="fix"></button>
+                </div>
+            </div>
+            <div class="bars">
+                <b id="why-title"></b>
+                <span id="pump-text"></span>
+                <div class="bar"><i class="c-pump" id="bar-pump"></i></div>
+                <span id="went-text"></span>
+                <div class="bar"><i class="c-tap" id="bar-tap"></i><i class="c-ret" id="bar-ret"></i><i class="c-miss" id="bar-miss"></i></div>
+                <p class="key"><span class="c-tap" id="key-tap"></span><span class="c-ret" id="key-ret"></span><span class="c-miss" id="key-miss"></span></p>
+            </div>
+            <div>
+                <b id="chips-title"></b>
+                <div class="chips" id="chips"></div>
+                <p class="muted" id="chips-note"></p>
+            </div>
+        </div>
+
+        <div class="card" id="saved-card">
+            <h2 id="saved-title"></h2>
+            <div class="bars">
+                <div class="row"><span id="with-label"></span><b class="big" id="with"></b></div>
+                <div class="bar"><i class="c-tap" id="bar-with"></i></div>
+                <div class="row"><span id="without-label"></span><b class="big" id="without"></b></div>
+                <div class="bar"><i class="c-miss" id="bar-without"></i></div>
+            </div>
+            <p id="saved"></p>
+            <p class="muted" id="saved-note"></p>
+        </div>
+
+        <div class="row" id="free-row">
+            <button type="button" class="b" id="reset"></button>
+            <div class="row" style="flex-wrap:nowrap"><span class="muted" id="speed-label"></span>
+                <div class="seg" id="speeds" role="group" aria-labelledby="speed-label">
+                    <button type="button" data-v="1">1×</button><button type="button" data-v="5">5×</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="row"><h2 id="log-title"></h2></div>
+            <ul id="log"></ul>
+        </div>
+        <p class="muted" id="about"></p>
+    </section>
+</main>
+
+<script id="core">
+/* =========================================================
+   1) PHYSICS AND LEAK RULES
+   Copied from the backend so that this page behaves the same:
+   physics    = tools/simulate_esp32.py
+   leak rules = app/services/leak_estimate.py (pump curve method)
+   If those files change, change this part too.
+   ========================================================= */
+const PUMP_CURVE = [[0, 0.51], [3.3, 0.39], [6.3, 0.29], [8, 0.20], [10.3, 0.10], [13.3, 0]];
+const K_RETURN = 14, K_TAP = 9;
+const REPORT_S = 2;                       // the board sends a reading every 2 s
+const WARN_LPM = 0.6, ALARM_LPM = 1.4;    // possible leak / leak: stop the pump
+const WINDOW = 5, STEADY_BAR = 0.03, DEAD_BAND = 0.3, SKIP_AFTER_START = 3, KEEP = 40;
+
+// Result of the leak calibration (fit_curve) on the simulated rig with the leak tap closed
+const CAL = {"coef": [8.02541397082068, -21.357823660989055, 27.713171351206267], "p_ref": 0.20002542372881357, "p_min": 0.15, "p_max": 0.255, "readings": 118, "spread_lpm": 0.2253760486860556};
+
+function pumpPressure(q) {
+    if (q <= 0) return PUMP_CURVE[0][1];
+    for (let i = 1; i < PUMP_CURVE.length; i++) {
+        const [q1, p1] = PUMP_CURVE[i - 1], [q2, p2] = PUMP_CURVE[i];
+        if (q <= q2) return p1 + (p2 - p1) * (q - q1) / (q2 - q1);
+    }
+    return 0;
+}
+// Pressure where the pump and the open taps balance
+function workingPressure(k) {
+    let lo = 0, hi = PUMP_CURVE[0][1];
+    for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (pumpPressure(k * Math.sqrt(mid)) > mid) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+}
+const known = {};   // the same few situations come back all the time, so keep the answers
+function trueFlows(pumpOn, tapOpen, kLeak) {
+    if (!pumpOn) return { pressure: 0, tap: 0, leak: 0, ret: 0 };
+    const key = tapOpen + "/" + kLeak;
+    return known[key] || (known[key] = solve(tapOpen, kLeak));
+}
+function solve(tapOpen, kLeak) {
+    const kTap = tapOpen ? K_TAP : 0;
+    const p = workingPressure(K_RETURN + kTap + kLeak), s = Math.sqrt(p);
+    return { pressure: p, tap: kTap * s, leak: kLeak * s, ret: K_RETURN * s };
+}
+function gauss(sd) {
+    return sd * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+}
+// YF-S201: whole pulses only, about 3 % scatter, stands still below 1 L/min
+function flowSensor(q, carry, i) {
+    if (q < 1) { carry[i] = 0; return 0; }
+    const exact = q * (1 + gauss(0.03)) / 60 * REPORT_S * 450 + carry[i];
+    const pulses = Math.floor(exact);
+    carry[i] = exact - pulses;
+    return Math.round(pulses / 450 / REPORT_S * 60 * 100) / 100;
+}
+function measure(real, carry) {
+    return {
+        pressure: Math.round(Math.max(0, real.pressure + gauss(0.004)) * 1000) / 1000,
+        tap: flowSensor(real.tap, carry, 0),
+        ret: flowSensor(real.ret, carry, 1)
+    };
+}
+// Water the pump delivers at this pressure
+function supply(pressure) {
+    const p = Math.min(Math.max(pressure, CAL.p_min), CAL.p_max), x = p - CAL.p_ref;
+    let value = 0, slope = 0;
+    CAL.coef.forEach(function (c, i) {
+        value += c * x ** i;
+        if (i) slope += i * c * x ** (i - 1);
+    });
+    return Math.max(0, value + slope * (pressure - p));
+}
+// samples: readings with the pump on, oldest first. Returns { flow, level }; flow null = not known yet
+function evaluate(samples) {
+    const steady = samples.filter(function (s, i) {
+        return i && Math.abs(s.pressure - samples[i - 1].pressure) <= STEADY_BAR;
+    }).slice(-WINDOW);
+    if (steady.length < WINDOW) return { flow: null, level: "ok", values: [] };
+    const values = steady.map(function (s) { return supply(s.pressure) - s.tap - s.ret; });
+    const missing = values.slice().sort(function (a, b) { return a - b; })[(WINDOW - 1) / 2];   // the middle one
+    const flow = missing >= DEAD_BAND ? missing : 0;
+    return { flow: flow, level: flow >= ALARM_LPM ? "leak" : flow >= WARN_LPM ? "warn" : "ok", values: values };
+}
+</script>
+
+<script>
+{
+/* =========================================================
+   2) TEXTS (English and Turkish)
+   ========================================================= */
+const TEXT = {
+    en: {
+        title: "Whole building", free: "Try it", race: "Night race", day: "One day",
+        introFree: "Every flat has a copy of our device. Choose a flat, start a leak, and see how the system finds it.",
+        introRace: "It's night and one flat is about to leak. Move your torch over the building and click the leaking flat before the system finds it.",
+        introDay: "24 hours in 60 seconds. One leak starts while everyone sleeps, another while everyone is out.",
+        flat: "Flat", ok: "OK", warn: "Suspected", leak: "Leak",
+        allOk: "All 8 flats are OK", warnIn: "Possible leak in flat ", leakIn: "Leak in flat ",
+        others: ". The other flats still have water.",
+        meter: "Building meter:", note: "It shows the total, but not which flat is leaking.",
+        leakSize: "Leak size: ", none: "no leak", unit: " L/min", sec: " s",
+        openTap: "Open the tap", closeTap: "Close the tap", fix: "Fix leak, water on",
+        random: "Start a leak in a random flat", reset: "Start again", speed: "Speed",
+        searching: "Leaking for {s} s, not found yet", found: "Found in {s} s",
+        whyTitle: "How the system decides", pumpText: "The pump sends {f} L/min", wentText: "Where it went:",
+        keyTap: "tap {f}", keyRet: "back to the tank {f}", keyMiss: "missing {f}", pumpOff: "Pump stopped. The last reading before that:",
+        chipsTitle: "Water missing in the last 5 readings (L/min)",
+        chipsNote: "3 of 5 at 1.4 or more: leak, and the water stops. 3 of 5 at 0.6 or more: warning. Needing 3 readings avoids false alarms.",
+        savedTitle: "Water lost to leaks", withUs: "With our system", withoutUs: "Without it",
+        saved: "Saved: {l} L, about {n} showers, {m} TL", savedNone: "No leak yet.",
+        savedNote: "Without our system, the leak runs until someone fixes it. We count a shower as 65 L (8 minutes at about 8 L/min). Water: 40 TL per m³, the price set in our project.",
+        month: " A leak like the biggest one here, left for 30 days, would lose {l} L ({m} TL).",
+        raceStart: "Start the race", raceAgain: "Race again", raceGo: "Find the leak! ", raceReady: "Ready? Press start.",
+        raceNope: "Not flat {n}. Keep looking! ", you: "You", system: "Our system", looking: "looking…", missed: "not found",
+        youWin: "You found it first, in flat {n}!", sysWin: "The system was faster. It was flat {n}.", waiting: "You found it! Now waiting for the system…",
+        score: "Score: you {a}, system {b}. You had to stay awake and look. The system watches all day and night.",
+        dayStart: "Start the day", dayAgain: "Play the day again", dayStop: "Stop",
+        dayReady: "Press start and watch the clock.", sleep: "Everyone is asleep", work: "Everyone is out", home: "People are at home",
+        dayEnd: "Day over: 2 leaks, {a} L lost instead of {b} L.",
+        log: "What happened", empty: "Nothing yet.",
+        logWarn: "possible leak, about {f} L/min, after {s} s", logLeak: "leak found after {s} s. Water to this flat was stopped.",
+        logWarnNo: "possible leak reported, but there is no leak", logLeakNo: "false alarm: no leak here, but the water was stopped", logFix: "leak fixed, water is on",
+        logStart: "a pipe starts to leak", logYou: "you found the leak after {s} s",
+        about: "Simulation: no real flats or hardware. The physics and leak rules are copied from our project's server code, but this page does not send anything to the server. Residents open their taps at random."
+    },
+    tr: {
+        title: "Tüm bina", free: "Dene", race: "Gece yarışı", day: "Bir gün",
+        introFree: "Her dairede cihazımızın bir kopyası var. Bir daire seçin, kaçak başlatın ve sistemin onu nasıl bulduğunu görün.",
+        introRace: "Gece oldu ve bir dairede kaçak başlamak üzere. El fenerini binanın üzerinde gezdirin ve sistemden önce kaçak olan daireye tıklayın.",
+        introDay: "60 saniyede 24 saat. Bir kaçak herkes uyurken, diğeri herkes dışarıdayken başlar.",
+        flat: "Daire", ok: "Normal", warn: "Şüpheli", leak: "Kaçak",
+        allOk: "8 dairenin hepsi normal", warnIn: "Kaçak olabilir: daire ", leakIn: "Kaçak var: daire ",
+        others: ". Diğer dairelerde su akıyor.",
+        meter: "Bina sayacı:", note: "Toplamı gösterir ama hangi dairede kaçak olduğunu göstermez.",
+        leakSize: "Kaçak miktarı: ", none: "kaçak yok", unit: " L/dk", sec: " sn",
+        openTap: "Musluğu aç", closeTap: "Musluğu kapat", fix: "Kaçağı onar, suyu aç",
+        random: "Rastgele bir dairede kaçak başlat", reset: "Baştan başla", speed: "Hız",
+        searching: "{s} sn'dir kaçak var, henüz bulunmadı", found: "{s} sn'de bulundu",
+        whyTitle: "Sistem nasıl karar veriyor?", pumpText: "Pompanın verdiği su: {f} L/dk", wentText: "Su nereye gitti:",
+        keyTap: "musluk {f}", keyRet: "depoya dönen {f}", keyMiss: "eksik {f}", pumpOff: "Pompa durdu. Durmadan önceki son ölçüm:",
+        chipsTitle: "Son 5 ölçümde eksik su (L/dk)",
+        chipsNote: "5 ölçümün 3'ü 1,4 veya üstüyse: kaçak, su kesilir. 3'ü 0,6 veya üstüyse: uyarı. 3 ölçüm beklemek yanlış alarmları önler.",
+        savedTitle: "Kaçakla kaybedilen su", withUs: "Sistemimizle", withoutUs: "Sistem olmadan",
+        saved: "Tasarruf: {l} L, yaklaşık {n} duş, {m} TL", savedNone: "Henüz kaçak yok.",
+        savedNote: "Sistem olmadan kaçak, biri onarana kadar sürer. Bir duşu 65 L sayıyoruz (8 dakika, dakikada yaklaşık 8 L). Su: m³ başına 40 TL (projemizde ayarlı fiyat).",
+        month: " Buradaki en büyük kaçak 30 gün sürseydi {l} L su kaybedilirdi ({m} TL).",
+        raceStart: "Yarışı başlat", raceAgain: "Tekrar yarış", raceGo: "Kaçağı bul! ", raceReady: "Hazır mısınız? Başlat'a basın.",
+        raceNope: "Daire {n} değil. Aramaya devam! ", you: "Siz", system: "Sistemimiz", looking: "arıyor…", missed: "bulamadınız",
+        youWin: "Önce siz buldunuz: daire {n}!", sysWin: "Sistem daha hızlıydı. Kaçak daire {n} içindeydi.", waiting: "Buldunuz! Şimdi sistem bekleniyor…",
+        score: "Skor: siz {a}, sistem {b}. Siz uyanık kalıp aramak zorundaydınız. Sistem gece gündüz izler.",
+        dayStart: "Günü başlat", dayAgain: "Günü tekrar oynat", dayStop: "Durdur",
+        dayReady: "Başlat'a basın ve saati izleyin.", sleep: "Herkes uyuyor", work: "Herkes dışarıda", home: "İnsanlar evde",
+        dayEnd: "Gün bitti: 2 kaçak, {b} L yerine {a} L su kaybedildi.",
+        log: "Neler oldu", empty: "Henüz bir şey yok.",
+        logWarn: "{s} sn sonra olası kaçak, yaklaşık {f} L/dk", logLeak: "kaçak {s} sn sonra bulundu. Bu dairenin suyu kesildi.",
+        logWarnNo: "olası kaçak bildirildi ama kaçak yok", logLeakNo: "yanlış alarm: burada kaçak yok ama su kesildi", logFix: "kaçak onarıldı, su açıldı",
+        logStart: "bir boru sızdırmaya başladı", logYou: "kaçağı {s} sn sonra siz buldunuz",
+        about: "Simülasyon: gerçek daire veya donanım yok. Fizik ve kaçak kuralları projemizin sunucu kodundan alındı, ama bu sayfa sunucuya hiçbir şey göndermez. Sakinler musluklarını rastgele açar."
+    }
+};
+const store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+};
+let lang = store.get("lang") === "tr" ? "tr" : "en";
+if (store.get("theme") === "dark") document.body.classList.add("dark");
+
+const $ = function (id) { return document.getElementById(id); };
+const t = function (key, values) {
+    return TEXT[lang][key].replace(/\{(\w)\}/g, function (_, k) { return values[k]; });
+};
+const num = function (v, d = 1) {
+    return v.toLocaleString(lang === "tr" ? "tr-TR" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+};
+
+/* =========================================================
+   3) THE FLATS
+   ========================================================= */
+const COUNT = 8;
+const PRICE = 40, SHOWER = 65;          // TL per m³ (same as the backend setting), litres
+let flats, selected, clock, log, lost, lostWithout, biggest, speed = 1;
+let mode = "free";                      // free / race / day
+let race = null, day = null;            // the running or last race / day
+const score = { you: 0, system: 0 };
+
+function newFlat(i) {
+    return {
+        no: i + 1, pumpOn: true, tap: false, kLeak: 0, level: "ok", estimate: null, values: [],
+        leakAt: null, foundAfter: null, warned: false, samples: [], skip: 0, carry: [0, 0], last: null,
+        next: i * REPORT_S / COUNT,            // flats report one after another
+        tapChange: 6 + Math.random() * 40      // when the resident next opens or closes the tap
+    };
+}
+function restart() {
+    flats = Array.from({ length: COUNT }, function (_, i) { return newFlat(i); });
+    selected = 2; clock = 0; log = []; lost = 0; lostWithout = 0; biggest = 0;
+    // start with the system already running for a while
+    for (const f of flats) for (let i = 0; i < 12; i++) report(f);
+}
+function addLog(f, key, values = {}) {
+    log.unshift({ at: clock, no: f.no, key: key, values: values });
+    log.length = Math.min(log.length, 6);
+}
+function setLeak(f, k) {
+    if (k > 0 && f.kLeak === 0) { f.leakAt = clock; f.foundAfter = null; }
+    if (k === 0) { f.leakAt = null; f.foundAfter = null; }
+    if (k === 0) f.warned = false;
+    f.kLeak = k;
+}
+function fix(f) {
+    if (f.kLeak > 0 || f.level !== "ok") addLog(f, "logFix");
+    setLeak(f, 0);
+    if (!f.pumpOn) { f.samples = []; f.skip = SKIP_AFTER_START; }
+    f.pumpOn = true; f.level = "ok"; f.estimate = null; f.values = [];
+}
+// One reading from the board and the server's decision
+function report(f) {
+    const m = f.last = measure(trueFlows(f.pumpOn, f.tap, f.kLeak), f.carry);
+    if (!f.pumpOn) return;
+    if (f.skip > 0) { f.skip--; return; }
+    f.samples.push(m);
+    if (f.samples.length > KEEP) f.samples.shift();
+    const result = evaluate(f.samples), before = f.level;
+    f.estimate = result.flow;
+    f.values = result.values;
+    f.level = result.level;
+    if (f.level === "ok" || f.level === before || (before === "leak")) return;
+    if (f.level === "warn") {              // one warning per leak, like the server
+        if (f.warned) return;
+        f.warned = true;
+    }
+    if (f.leakAt === null) {
+        addLog(f, f.level === "leak" ? "logLeakNo" : "logWarnNo");
+    } else {
+        const s = Math.round(clock - f.leakAt);
+        if (f.foundAfter === null) f.foundAfter = s;
+        addLog(f, f.level === "leak" ? "logLeak" : "logWarn", { s: s, f: result.flow });
+    }
+    if (f.level === "leak") { f.pumpOn = false; f.tap = false; }   // automatic pump stop
+}
+function advance(dt) {
+    clock += dt;
+    for (const f of flats) {
+        lost += trueFlows(f.pumpOn, f.tap, f.kLeak).leak / 60 * dt;
+        if (f.kLeak) {
+            const flow = trueFlows(true, f.pumpOn && f.tap, f.kLeak).leak;   // nobody stops the pump
+            lostWithout += flow / 60 * dt;
+            biggest = Math.max(biggest, trueFlows(true, false, f.kLeak).leak);
+        }
+        if (clock >= f.tapChange) {
+            f.tap = f.pumpOn && !f.tap;
+            f.tapChange = clock + (day ? dayTap(f) : f.tap ? 10 + Math.random() * 15 : 25 + Math.random() * 45);
+        }
+        if (clock >= f.next) { f.next += REPORT_S; report(f); }
+    }
+}
+
+/* ---------- One day in 60 seconds: 18:00 to 18:00 ---------- */
+const DAY = 86400, DAY_SPEED = DAY / 60, H = 3600, DAY_START = 18 * H;
+const LEAKS = [{ start: 26 * H + 2400, fix: 31 * H, k: 4 }, { start: 37 * H, fix: 42 * H - 60, k: 5 }];   // 02:40-07:00, 13:00-18:00
+function partOfDay(s) {                 // s: seconds since midnight of the first day
+    const h = s / H % 24;
+    return h >= 23.5 || h < 7 ? "sleep" : h >= 9 && h < 17.8 ? "work" : "home";
+}
+function dayTap(f) {                    // how long until the tap changes, in seconds
+    if (f.tap) return 240 + Math.random() * 480;
+    const now = partOfDay(DAY_START + clock), wait = 1200 + Math.random() * 4800;
+    if (now === "home") return wait;
+    // asleep or out: wait until people are up or back
+    const h = (DAY_START + clock) / H % 24, until = now === "sleep" ? (h > 12 ? 31 - h : 7 - h) : 17.8 - h;
+    return until * H + wait / 2;
+}
+function startDay() {
+    restart();
+    const a = Math.floor(Math.random() * COUNT), b = (a + 1 + Math.floor(Math.random() * (COUNT - 1))) % COUNT;
+    day = { running: true, flats: [a, b], step: 0 };
+    for (const f of flats) { f.next = 0; f.tapChange = 300 + Math.random() * 5000; }
+}
+function runDay(seconds) {
+    for (let left = seconds; left > 0 && day.running; left -= REPORT_S) {
+        advance(REPORT_S);
+        const leak = LEAKS[day.step >> 1], now = DAY_START + clock;
+        if (leak) {
+            const f = flats[day.flats[day.step >> 1]];
+            if (day.step % 2 === 0 && now >= leak.start) { setLeak(f, leak.k); addLog(f, "logStart"); day.step++; }
+            else if (day.step % 2 && now >= leak.fix) { fix(f); day.step++; }
+        }
+        if (clock >= DAY) day.running = false;
+    }
+}
+
+/* ---------- Night race: you against the system ---------- */
+function startRace() {
+    restart();
+    race = { running: true, flat: null, starts: 1 + Math.random() * 2, you: null, system: null, wrong: null, wait: 0 };
+    moveTorch(0.5, 0.5);
+}
+function runRace(seconds) {
+    advance(seconds);
+    if (race.flat === null && clock >= race.starts) {
+        race.flat = Math.floor(Math.random() * COUNT);
+        setLeak(flats[race.flat], 4 + Math.floor(Math.random() * 5) / 2);
+    }
+    if (race.flat === null) return;
+    const f = flats[race.flat];
+    if (f.level === "leak") {           // the system has decided: the race is over
+        race.system = clock - f.leakAt;
+        race.running = false;
+        selected = race.flat;
+        score[race.you === null ? "system" : "you"]++;
+    }
+}
+function guess(i) {
+    if (!race.running || race.you !== null || performance.now() < race.wait) return;
+    if (i === race.flat) {
+        race.you = clock - flats[i].leakAt;
+        addLog(flats[i], "logYou", { s: Math.round(race.you) });
+    } else {
+        race.wrong = i + 1;
+        race.wait = performance.now() + 1000;   // a wrong guess costs a second
+        cells[i].el.classList.add("nope");
+        setTimeout(function () { cells[i].el.classList.remove("nope"); }, 400);
+    }
+}
+function moveTorch(x, y) {              // 0..1 inside the building
+    $("torch").style.setProperty("--x", x * 100 + "%");
+    $("torch").style.setProperty("--y", y * 100 + "%");
+}
+
+/* =========================================================
+   4) DRAWING
+   ========================================================= */
+// One room. The water pipe comes in on the left; flats on the left side are mirrored.
+const KITCHEN = '<rect x="142" y="14" width="44" height="34" rx="2" fill="var(--glass)" stroke="#fff" stroke-width="4"/><path d="M164 14v34" stroke="#fff" stroke-width="3"/>'
+    + '<path d="M96 72h72v40H96z" fill="var(--wood)"/><path d="M92 68h80v6H92z" fill="#F7FAFC"/><path d="M132 74v38" stroke="#8A5C37" stroke-width="2"/><path d="M106 68h32l-4 9h-24z" fill="#B9C7D3"/>'
+    + '<path d="M160 68v-9h8v9z" fill="#D0603C"/><path d="M164 60c-9-4-8-12-2-15 1 5 3 6 3 6s2-5 7-6c1 8-2 13-8 15z" fill="#3B8F5A"/>';
+const BATH = '<circle cx="164" cy="34" r="17" fill="var(--glass)" stroke="#fff" stroke-width="4"/>'
+    + '<path d="M90 76h84v12q0 20-20 20h-44q-20 0-20-20z" fill="#fff"/><path d="M86 73h92v6H86z" fill="#D7E2EB"/><path d="M104 107v5M160 107v5" stroke="#8497A8" stroke-width="5"/><path d="M96 88h72q-1 14-14 14h-44q-13 0-14-14z" fill="#EAF1F6"/>';
+function room(i) {
+    const bath = i % 3 === 1, shirt = ["#D0603C", "#2E6FA8", "#7A4E9E", "#2F8F6B"][i % 4], hair = ["#3A2A20", "#6B4427", "#1F1F26"][i % 3];
+    return '<svg viewBox="0 0 220 120" aria-hidden="true">'
+        + '<path class="wall" d="M0 0h220v112H0z"/><path d="M0 112h220v8H0z" fill="var(--floor)"/>'
+        + (bath ? BATH : KITCHEN)
+        + '<g class="person"><path d="M184 112V84q0-12 12-12t12 12v28z" fill="' + shirt + '"/><path d="M188 80l-34-6" stroke="' + shirt + '" stroke-width="7" stroke-linecap="round"/><circle cx="196" cy="61" r="10" fill="#E8B48C"/><path d="M186 60q0-12 10-12t10 12q-5-5-10-5t-10 5z" fill="' + hair + '"/></g>'
+        + '<path class="shade" d="M0 0h220v120H0z"/>'
+        + '<path class="stream" d="M122 58v14"/>'
+        + '<path class="pipe" d="M0 28h108v20h14v8"/><path class="inpipe" d="M0 28h108v20h14v6"/>'
+        + '<rect x="16" y="15" width="34" height="26" rx="5" fill="#0B2E59"/><rect x="21" y="20" width="16" height="10" rx="2" fill="#8CCBF5"/><circle class="led" cx="43" cy="25" r="3.5"/>'
+        + '<ellipse class="puddle" cx="72" cy="113" rx="30" ry="5" style="transform:scale(0)"/>'
+        + '<g class="drip"><circle cx="70" cy="34" r="3"/><circle cx="74" cy="34" r="3"/><circle cx="72" cy="34" r="3"/></g>'
+        + "</svg>";
+}
+// Top floor first: 7 8 / 5 6 / 3 4 / 1 2
+let dragged = false;                    // the finger moved the torch, so it is not a click
+const cells = [];
+for (let row = 0; row < 4; row++) {
+    for (const side of [0, 1]) {
+        const i = (3 - row) * 2 + side, el = document.createElement("button");
+        el.type = "button";
+        el.innerHTML = room(i) + '<span class="zzz" aria-hidden="true">z z z</span>' + '<div class="tag"><span></span><span></span></div>';
+        el.style.gridColumn = side ? 3 : 1;
+        el.style.gridRow = row + 1;
+        el.addEventListener("click", function () {
+            if (race && race.running) { if (!dragged) guess(i); } else selected = i;
+            draw();
+        });
+        el.addEventListener("focus", function () {   // keyboard: the torch follows the chosen flat
+            if (el.matches(":focus-visible")) moveTorch(side ? 0.75 : 0.25, (row + 0.45) / 4);
+        });
+        $("floors").appendChild(el);
+        const spans = el.querySelectorAll(".tag span");
+        cells[i] = { el: el, side: side, name: spans[0], state: spans[1], puddle: el.querySelector(".puddle"), drip: el.querySelectorAll(".drip circle"), wet: 0 };
+    }
+}
+function set(el, text) { if (el.textContent !== text) el.textContent = text; }
+
+const pad = function (n) { return String(Math.floor(n)).padStart(2, "0"); };
+const hhmm = function (s) { return pad(s / H % 24) + ":" + pad(s / 60 % 60); };
+const stamp = function (s) { return day ? hhmm(DAY_START + s) : Math.floor(s / 60) + ":" + pad(s % 60); };
+const secs = function (s) { return num(s) + t("sec"); };
+
+function drawSky() {
+    const now = DAY_START + clock, h = now / H % 24;
+    let dark = 0;
+    if (race && race.running) dark = 1;
+    else if (day) dark = h < 5 || h >= 21 ? 1 : h < 7 ? (7 - h) / 2 : h >= 18.5 ? (h - 18.5) / 2.5 : 0;
+    $("night").style.opacity = dark;
+    $("orb").hidden = !day;
+    if (day) {
+        const moon = h >= 19.5 || h < 6, way = moon ? (h + 4.5) % 24 / 10.5 : (h - 6) / 13.5;
+        $("orb").className = "orb" + (moon ? " moon" : "");
+        $("orb").style.left = 4 + way * 92 + "%";
+        $("orb").style.top = 62 - Math.sin(way * Math.PI) * 54 + "%";
+    }
+}
+function drawFlat() {
+    const f = flats[selected];
+    set($("flat-name"), t("flat") + " " + f.no);
+    set($("flat-note"), f.leakAt === null ? "" : f.foundAfter === null
+        ? t("searching", { s: Math.floor(clock - f.leakAt) }) : t("found", { s: f.foundAfter }));
+    const free = mode === "free", open = f.pumpOn && f.level !== "leak";
+    $("flat-controls").hidden = !free;
+    set($("leak-label"), t("leakSize") + (f.kLeak ? num(trueFlows(true, false, f.kLeak).leak) + t("unit") : t("none")));
+    if (Number($("leak").value) !== f.kLeak) $("leak").value = f.kLeak;
+    $("leak").disabled = !open;
+    $("tap").disabled = !open;
+    set($("tap"), t(f.tap ? "closeTap" : "openTap"));
+    $("fix").disabled = f.kLeak === 0 && f.level === "ok";
+    $("fix").classList.toggle("main", !$("fix").disabled);
+
+    // The reason: what the pump sends, where it went, and the last five answers
+    const m = f.samples[f.samples.length - 1] || { pressure: 0, tap: 0, ret: 0 };
+    const pump = f.samples.length ? supply(m.pressure) : 0, miss = Math.max(0, pump - m.tap - m.ret);
+    set($("why-title"), f.pumpOn ? t("whyTitle") : t("pumpOff"));
+    set($("pump-text"), t("pumpText", { f: num(pump) }));
+    set($("key-tap"), t("keyTap", { f: num(m.tap) }));
+    set($("key-ret"), t("keyRet", { f: num(m.ret) }));
+    set($("key-miss"), t("keyMiss", { f: num(miss) }));
+    for (const [id, v] of [["bar-pump", pump], ["bar-tap", m.tap], ["bar-ret", m.ret], ["bar-miss", miss]]) $(id).style.width = v / 11 * 100 + "%";
+    html($("chips"), [0, 1, 2, 3, 4].map(function (i) {
+        const v = f.values[i];
+        return v === undefined ? "<b>–</b>" : '<b class="' + (v >= ALARM_LPM ? "leak" : v >= WARN_LPM ? "warn" : "ok") + '">' + num(Math.max(0, v)) + "</b>";
+    }).join(""));
+}
+function html(el, text) { if (el.dataset.html !== text) { el.innerHTML = text; el.dataset.html = text; } }
+
+function draw() {
+    let total = 0;
+    const dark = race && race.running, part = day ? partOfDay(DAY_START + clock) : "";
+    flats.forEach(function (f, i) {
+        const c = cells[i], real = trueFlows(f.pumpOn, f.tap, f.kLeak);
+        total += real.tap + real.leak;
+        const cls = "flat " + f.level + (c.side ? "" : " left") + (i % 3 === 1 ? " bath" : "")
+            + (f.pumpOn ? "" : " dry") + (real.tap ? " using" : "") + (real.leak ? " leaking" : "")
+            + (part === "sleep" ? " asleep" : part === "work" ? " away" : part === "home" ? " home" : "")
+            + (c.el.classList.contains("nope") ? " nope" : "");
+        if (c.el.className !== cls) c.el.className = cls;
+        c.el.setAttribute("aria-pressed", i === selected && !$("flat-card").hidden);
+        set(c.name, t("flat") + " " + f.no);
+        set(c.state, t(f.level));
+        c.puddle.style.transform = "scale(" + (f.kLeak ? Math.min(1.4, 0.45 + f.kLeak / 7) : 0) + ")";
+        for (const d of c.drip) d.setAttribute("r", 2 + f.kLeak * 0.45);
+    });
+    set($("meter"), num(total) + t("unit"));
+    drawSky();
+    $("torch").hidden = !dark;
+    $("scene").classList.toggle("race", !!dark);
+
+    // The big message, also shown on the roof
+    const by = function (level) { return flats.filter(function (f) { return f.level === level; }).map(function (f) { return f.no; }).join(", "); };
+    const red = by("leak"), amber = by("warn");
+    let kind = red ? "leak" : amber ? "warn" : "", roof = t("title");
+    let text = red ? t("leakIn") + red + (flats.some(function (f) { return f.pumpOn; }) ? t("others") : ".") : amber ? t("warnIn") + amber : t("allOk");
+    if (mode === "race") {
+        kind = "";
+        if (!race) text = t("raceReady");
+        else if (race.running) {
+            text = race.you !== null ? t("waiting") : race.wrong ? t("raceNope", { n: race.wrong }) : t("raceGo");
+        } else {
+            text = t(race.you === null ? "sysWin" : "youWin", { n: race.flat + 1 });
+            kind = race.you === null ? "leak" : "";
+        }
+        roof = text + (dark && race.you === null && race.flat !== null ? secs(clock - flats[race.flat].leakAt) : "");
+    } else if (mode === "day") {
+        if (!day) text = t("dayReady");
+        else {
+            roof = hhmm(DAY_START + clock) + "  " + t(part);
+            if (!day.running) { text = t("dayEnd", { a: num(lost), b: num(lostWithout, 0) }); kind = ""; }
+        }
+    }
+    $("status").className = "status " + kind;
+    set($("status"), text);
+    set($("roof"), roof);
+
+    // Parts of the control panel for this mode
+    $("play-box").hidden = mode === "free";
+    if (mode === "race") set($("play"), t(race ? "raceAgain" : "raceStart"));
+    if (mode === "day") set($("play"), t(!day ? "dayStart" : day.running ? "dayStop" : "dayAgain"));
+    $("play").disabled = !!dark;
+    $("random-box").hidden = $("free-row").hidden = mode !== "free";
+    $("saved-card").hidden = mode === "race";   // a race is too short to save much water
+    $("race-card").hidden = mode !== "race" || !race;
+    $("flat-card").hidden = !(mode === "free" || (mode === "race" && race && !race.running));
+    if (!$("flat-card").hidden) drawFlat();
+    if (race) {
+        set($("you"), race.you !== null ? secs(race.you) : t(race.running ? "looking" : "missed"));
+        set($("sys"), race.system !== null ? secs(race.system) : t("looking"));
+        $("you-box").className = race.you !== null ? "win" : "";
+        $("sys-box").className = race.system !== null && race.you === null ? "win" : "";
+        set($("score"), t("score", { a: score.you, b: score.system }));
+    }
+
+    // Water lost with and without the system
+    const max = Math.max(lostWithout, 1), saved = lostWithout - lost;
+    set($("with"), num(lost) + " L");
+    set($("without"), num(lostWithout, lostWithout < 100 ? 1 : 0) + " L");
+    $("bar-with").style.width = lost / max * 100 + "%";
+    $("bar-without").style.width = lostWithout / max * 100 + "%";
+    set($("saved"), !biggest ? t("savedNone") : t("saved", { l: num(saved, saved < 100 ? 1 : 0), n: num(saved / SHOWER, saved < 650 ? 1 : 0), m: num(saved / 1000 * PRICE, 1) })
+        + (day && !day.running ? "." + t("month", { l: num(biggest * 43200, 0), m: num(biggest * 43.2 * PRICE, 0) }) : ""));
+
+    // Log
+    html($("log"), log.length ? log.map(function (e) {
+        const v = { s: e.values.s, f: e.values.f === undefined ? "" : num(e.values.f) };
+        return "<li><time>" + stamp(e.at) + "</time><span><b>" + t("flat") + " " + e.no + "</b>: " + t(e.key, v) + "</span></li>";
+    }).join("") : '<li style="display:block">' + t("empty") + "</li>");
+}
+function texts() {
+    // Back to the website: Home when signed in, otherwise the login page. Hidden when this page is shown inside another page.
+    $("home").textContent = lang === "tr" ? "← Web sitesi" : "← Website";
+    $("home").href = store.get("token") ? "index.html" : "login.html";
+    $("home").hidden = window.top !== window;
+    document.documentElement.lang = lang;
+    for (const [id, key] of [["title", "title"], ["meter-label", "meter"], ["meter-note", "note"],
+        ["random", "random"], ["reset", "reset"], ["fix", "fix"], ["speed-label", "speed"], ["log-title", "log"], ["about", "about"],
+        ["you-label", "you"], ["sys-label", "system"], ["went-text", "wentText"], ["chips-title", "chipsTitle"], ["chips-note", "chipsNote"],
+        ["saved-title", "savedTitle"], ["with-label", "withUs"], ["without-label", "withoutUs"], ["saved-note", "savedNote"],
+        ["intro", { free: "introFree", race: "introRace", day: "introDay" }[mode]]]) set($(id), t(key));
+    for (const b of $("modes").children) { set(b, t(b.dataset.v)); b.setAttribute("aria-pressed", b.dataset.v === mode); }
+    for (const b of $("langs").children) b.setAttribute("aria-pressed", b.dataset.v === lang);
+    for (const b of $("speeds").children) b.setAttribute("aria-pressed", Number(b.dataset.v) === speed);
+}
+
+/* =========================================================
+   5) BUTTONS AND START
+   ========================================================= */
+$("leak").addEventListener("input", function () { setLeak(flats[selected], Number(this.value)); draw(); });
+$("tap").addEventListener("click", function () {
+    const f = flats[selected];
+    f.tap = !f.tap;
+    f.tapChange = clock + 40;   // the resident leaves it alone for a while
+    draw();
+});
+$("fix").addEventListener("click", function () { fix(flats[selected]); draw(); });
+$("random").addEventListener("click", function () {
+    const free = flats.filter(function (f) { return f.pumpOn && f.kLeak === 0; });
+    if (!free.length) return;
+    setLeak(free[Math.floor(Math.random() * free.length)], 3.5 + Math.floor(Math.random() * 6) / 2);
+    draw();
+    showBuilding();
+});
+function showBuilding() { if (innerWidth < 900) scrollTo({ top: 0 }); }   // on a phone the building is above the buttons
+$("modes").addEventListener("click", function (e) {
+    if (!e.target.dataset.v || e.target.dataset.v === mode) return;
+    mode = e.target.dataset.v; race = day = null; speed = 1;
+    restart(); texts(); draw();
+});
+$("play").addEventListener("click", function () {
+    if (mode === "race") startRace();
+    else if (day && day.running) { day = null; restart(); draw(); return; }
+    else startDay();
+    draw();
+    showBuilding();
+});
+// The torch follows the mouse or the finger
+let from = null;
+$("floors").addEventListener("pointerdown", function (e) { from = [e.clientX, e.clientY]; dragged = false; follow(e); });
+$("floors").addEventListener("pointermove", function (e) {
+    if (from && e.buttons && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 12) dragged = true;
+    follow(e);
+});
+function follow(e) {
+    const box = $("floors").getBoundingClientRect();
+    moveTorch((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+    $("torch").style.setProperty("--r", box.width / 4.2 + "px");
+}
+$("reset").addEventListener("click", function () { restart(); draw(); });
+$("langs").addEventListener("click", function (e) {
+    if (!e.target.dataset.v) return;
+    lang = e.target.dataset.v; store.set("lang", lang); texts(); draw();
+});
+$("speeds").addEventListener("click", function (e) {
+    if (!e.target.dataset.v) return;
+    speed = Number(e.target.dataset.v); texts();
+});
+
+restart();
+texts();
+draw();
+if (location.hash === "#race") $("modes").querySelector("[data-v=race]").click();   // the website links straight to the game
+let before = performance.now();
+setInterval(function () {
+    const now = performance.now(), dt = Math.min(1, (now - before) / 1000);   // paused while the tab is hidden
+    before = now;
+    if (day) { if (day.running) runDay(dt * DAY_SPEED); }
+    else if (mode === "race") { for (let left = dt; left > 0 && race && race.running; left -= 0.1) runRace(Math.min(0.1, left)); }
+    else for (let left = dt * speed; left > 0; left -= 0.1) advance(Math.min(0.1, left));
+    draw();
+}, 100);
+}
+</script>
+</body>
+</html>

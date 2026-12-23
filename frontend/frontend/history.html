@@ -1,0 +1,89 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Su Takip – Kullanım Geçmişi</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="history">
+    <!-- Turkish text is written in the HTML. data-en="..." holds the English
+         version. English is the default; Turkish can be chosen in Settings. -->
+    <div class="page">
+
+        <h1 data-en="Usage History">Kullanım Geçmişi</h1>
+
+        <!-- Daily / weekly switch -->
+        <div class="segmented">
+            <button type="button" class="selected" id="daily-btn" data-en="Last 7 days">Son 7 gün</button>
+            <button type="button" id="weekly-btn" data-en="Last 4 weeks">Son 4 hafta</button>
+        </div>
+
+        <!-- Total and bar chart (drawn by script.js) -->
+        <div class="card">
+            <p class="muted" data-en="Total usage">Toplam tüketim</p>
+            <p class="medium-number"><span id="total">–</span> <span class="unit" data-en="litres">litre</span></p>
+            <div class="bar-chart" id="usage-chart"></div>
+        </div>
+
+        <div class="tile-row">
+            <div class="tile tile-green">
+                <div class="tile-label" data-en="Compared to last week">Geçen haftaya göre</div>
+                <div class="tile-value text-green" id="week-change">–</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Daily average">Günlük ortalama</div>
+                <div class="tile-value" id="daily-average">–</div>
+            </div>
+        </div>
+
+        <!-- Cost and savings for the period shown above (/api/reports summary).
+             Savings appear once "usage before the system" is set in Settings. -->
+        <div class="tile-row">
+            <div class="tile">
+                <div class="tile-label" data-en="Water cost">Su maliyeti</div>
+                <div class="tile-value" id="total-cost">–</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Saved">Tasarruf</div>
+                <div class="tile-value" id="saved">–</div>
+                <div class="tile-label" id="saved-note"></div>
+            </div>
+        </div>
+
+        <!-- Opens the browser's print window ("Save as PDF" is there) -->
+        <button type="button" class="btn-outline" id="print-btn" data-en="Print / save as PDF">Yazdır / PDF olarak kaydet</button>
+
+    </div>
+
+    <!-- Bottom menu. The "active" class marks the open page.
+         The <svg> parts are icon drawings; no need to touch them. -->
+    <nav class="bottom-nav">
+        <a href="index.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
+            <span data-en="Home">Ana Sayfa</span>
+        </a>
+        <a href="live.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12" /></svg>
+            <span data-en="Live">Canlı</span>
+        </a>
+        <a href="history.html" class="active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>
+            <span data-en="History">Geçmiş</span>
+        </a>
+        <a href="alerts.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" /></svg>
+            <span data-en="Alerts">Uyarılar</span>
+        </a>
+        <a href="twin.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></svg>
+            <span data-en="Simulation">Simülasyon</span>
+        </a>
+        <a href="settings.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+            <span data-en="Settings">Ayarlar</span>
+        </a>
+    </nav>
+    <script src="script.js"></script>
+</body>
+</html>

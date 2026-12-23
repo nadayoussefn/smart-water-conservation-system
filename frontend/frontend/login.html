@@ -1,0 +1,65 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Su Takip – Giriş</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="login">
+    <!-- Visible text is Turkish by default. data-en="..." holds the
+         English version, used when English is chosen in Settings. -->
+    <div class="page">
+
+        <!-- University name on the left, small TR / EN switch on the right -->
+        <div class="top-row">
+            <p class="subtitle" data-en="Istanbul Okan University">İstanbul Okan Üniversitesi</p>
+            <div class="segmented small">
+                <button type="button" id="lang-tr" aria-label="Türkçe">TR</button>
+                <button type="button" id="lang-en" aria-label="English">EN</button>
+            </div>
+        </div>
+        <h1 data-en="Water Monitor">Su Takip</h1>
+
+        <div class="card" style="margin-top: 0;">
+            <p class="bold" id="form-title" data-en="Sign in">Giriş yap</p>
+
+            <form id="login-form">
+                <!-- Name field: only shown when signing up -->
+                <div class="form-field" id="name-field" hidden>
+                    <label for="name" data-en="Name">Ad Soyad</label>
+                    <input id="name" type="text" autocomplete="name">
+                </div>
+                <div class="form-field">
+                    <label for="email" data-en="E-mail">E-posta</label>
+                    <input id="email" type="email" autocomplete="email" required>
+                </div>
+                <div class="form-field">
+                    <label for="password" data-en="Password (at least 8 characters)">Şifre (en az 8 karakter)</label>
+                    <input id="password" type="password" autocomplete="current-password" minlength="8" required>
+                </div>
+
+                <!-- Error message appears here -->
+                <p class="error-text" id="login-error" hidden></p>
+
+                <button type="submit" class="btn-blue" id="submit-btn" data-en="Sign in">Giriş yap</button>
+            </form>
+
+            <button type="button" class="link-btn" id="mode-toggle" data-en="No account yet? Sign up">Hesabın yok mu? Kayıt ol</button>
+        </div>
+
+        <!-- Opens the 3D simulation. It needs no account and is not connected to the real device. -->
+        <div class="card">
+            <p class="bold" data-en="3D simulation">3D simülasyon</p>
+            <p class="muted" data-en="Create a leak in the Engineering Building and watch the system find it. No account needed.">Mühendislik Binası'nda bir kaçak yaratın, sistemin onu bulmasını izleyin. Hesap gerekmez.</p>
+            <a href="twin.html" class="btn-link" data-en="Start the simulation">Simülasyonu başlat</a>
+            <p class="center"><a href="building.html#race" data-en="Play the night race game">Gece yarışı oyununu oyna</a></p>
+        </div>
+
+        <p class="muted" style="margin-top: 14px;"><span data-en="Server:">Sunucu:</span> <span id="server-address"></span></p>
+
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

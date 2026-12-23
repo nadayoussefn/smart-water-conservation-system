@@ -1,0 +1,800 @@
+﻿/* =========================================================
+   WATER MONITOR — SHARED STYLES
+   Every page uses this file. Change a colour here and it
+   changes on all pages.
+   ========================================================= */
+
+/* ---------- Page basics ---------- */
+[hidden] {
+    display: none !important; /* elements marked "hidden" never show */
+}
+
+body {
+    background: #F2F6FA;
+    font-family: Arial, sans-serif;
+    color: #0B2E59;
+    margin: 0;
+    padding: 20px 20px 100px; /* bottom space for the menu */
+}
+
+.page {
+    max-width: 400px;
+    margin: 0 auto;
+}
+
+h1 {
+    font-size: 26px;
+    margin: 8px 0 16px;
+}
+
+p {
+    margin: 4px 0;
+}
+
+a {
+    color: #1673C8;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+/* ---------- Header row (title + badge on the right) ---------- */
+.top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.subtitle {
+    font-size: 13px;
+    color: #4A5868;
+    margin: 0;
+}
+
+.badge {
+    background: #E3F4EC;
+    color: #135C3C;
+    font-size: 13px;
+    font-weight: bold;
+    padding: 6px 12px;
+    border-radius: 12px;
+}
+
+/* ---------- Cards ---------- */
+.card {
+    background: white;
+    border-radius: 20px;
+    padding: 20px;
+    margin-top: 14px;
+}
+
+.hero-card {
+    background: #0B2E59;
+    color: white;
+    border-radius: 20px;
+    padding: 22px;
+}
+
+.status-box {
+    background: #E3F4EC;
+    color: #135C3C;
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-top: 14px;
+}
+
+    .status-box.danger {
+        background: #FDECEA;
+        color: #8C1D18;
+    }
+
+    .status-box.inactive {
+        background: #E6ECF2;
+        color: #4A5868;
+    }
+
+.card-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+}
+
+/* ---------- Text sizes and colours ---------- */
+.small-text {
+    font-size: 14px;
+    color: #C9DBEE;
+}
+
+.muted {
+    font-size: 13px;
+    color: #4A5868;
+    line-height: 1.45;
+}
+
+.big-number {
+    font-size: 56px;
+    font-weight: bold;
+    margin: 8px 0;
+}
+
+.medium-number {
+    font-size: 42px;
+    font-weight: bold;
+    margin: 8px 0;
+}
+
+.unit {
+    font-size: 18px;
+    font-weight: normal;
+}
+
+.bold {
+    font-weight: bold;
+}
+
+.text-green {
+    color: #1F8A5B;
+}
+
+.text-red {
+    color: #B3261E;
+}
+
+.text-orange {
+    color: #9A5B00;
+}
+
+.text-muted {
+    color: #4A5868;
+}
+
+/* ---------- Daily goal progress bar ---------- */
+.progress {
+    background: #24497A;
+    height: 10px;
+    border-radius: 5px;
+}
+
+.progress-fill {
+    background: #4FC3A1;
+    height: 10px;
+    border-radius: 5px;
+}
+
+/* ---------- Small tiles side by side ---------- */
+.tile-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.tile {
+    background: white;
+    border-radius: 14px;
+    padding: 12px;
+    flex: 1;
+}
+
+.tile-green {
+    background: #E3F4EC;
+}
+
+.tile-label {
+    font-size: 12px;
+    color: #4A5868;
+}
+
+.tile-value {
+    font-size: 20px;
+    font-weight: bold;
+    margin: 4px 0;
+}
+
+/* ---------- Bar charts (Live and History pages) ---------- */
+.chart {
+    height: 140px;
+    display: flex;
+    align-items: flex-end; /* bars grow from the bottom */
+    gap: 4px;
+    border-bottom: 1px solid #DDE5EE;
+    margin: 14px 0 8px;
+}
+
+.bar {
+    flex: 1;
+    background: #A9C8E8;
+    border-radius: 3px 3px 0 0;
+}
+
+    .bar.latest {
+        background: #1673C8; /* newest value in darker blue */
+    }
+
+.bar-chart {
+    height: 200px;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.bar-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column; /* value, bar, label stacked */
+    align-items: center;
+    gap: 6px;
+}
+
+    .bar-column .bar {
+        flex: none; /* height comes from the "height" style */
+        width: 100%;
+        border-radius: 6px 6px 0 0;
+    }
+
+.bar-label {
+    font-size: 12px;
+    color: #4A5868;
+}
+
+/* ---------- Pressure gauge ---------- */
+.pressure-track {
+    position: relative;
+    height: 12px;
+    border-radius: 6px;
+    margin: 14px 0 8px;
+    /* red below about 0.05 bar (no pressure), green above */
+    background: linear-gradient(90deg, #F4C7C3 0%, #F4C7C3 8%, #CDEBDD 8%, #CDEBDD 100%);
+}
+
+.pressure-marker {
+    position: absolute;
+    top: -4px;
+    width: 4px;
+    height: 20px;
+    border-radius: 2px;
+    background: #0B2E59;
+}
+
+.scale-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #4A5868;
+}
+
+/* ---------- Buttons ---------- */
+button {
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 48px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: bold;
+}
+
+    button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+    }
+
+.btn-outline {
+    width: 100%;
+    margin-top: 14px;
+    background: white;
+    color: #1673C8;
+    border: 1px solid #1673C8;
+}
+
+.btn-red,
+.btn-green,
+.btn-blue {
+    width: 100%;
+    border: none;
+    color: white;
+    font-size: 16px;
+    margin-top: 12px;
+}
+
+.btn-red {
+    background: #B3261E;
+}
+
+.btn-green {
+    background: #1F8A5B;
+}
+
+.btn-blue {
+    background: #1673C8;
+    margin-top: 18px;
+}
+
+.link-btn {
+    background: none;
+    border: none;
+    color: #1673C8;
+    min-height: 44px;
+    padding: 0;
+    font-size: 14px;
+}
+
+/* Two-option switch (This week / Last 4 weeks, Türkçe / English) */
+.segmented {
+    display: flex;
+    background: #DDE5EE;
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+}
+
+    .segmented button {
+        flex: 1;
+        border: none;
+        background: transparent;
+        color: #0B2E59;
+        min-height: 44px;
+        border-radius: 9px;
+    }
+
+        .segmented button.selected {
+            background: white;
+        }
+
+    /* Small version (TR / EN on the login page) */
+    .segmented.small button {
+        flex: none;
+        width: 48px;
+        font-size: 13px;
+    }
+
+/* ---------- Alerts page ---------- */
+.alert-card {
+    background: #B3261E;
+    color: white;
+    border-radius: 20px;
+    padding: 20px;
+}
+
+    .alert-card.warning {
+        background: #8A5300;
+    }
+
+    .alert-card p {
+        color: #FFE9E7;
+        line-height: 1.5;
+    }
+
+.alert-time {
+    font-size: 12px;
+    color: #FFD3CF !important;
+}
+
+.alert-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+    .alert-actions button {
+        flex: 1;
+    }
+
+.btn-white {
+    border: none;
+    background: white;
+    color: #B3261E;
+}
+
+.btn-ghost {
+    border: 1px solid #FFD3CF;
+    background: transparent;
+    color: white;
+}
+
+.list-row {
+    background: white;
+    border-radius: 14px;
+    padding: 14px;
+    margin-top: 10px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+}
+
+.dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    margin-top: 5px;
+    flex-shrink: 0;
+    background: #5B6B7C;
+}
+
+    .dot.critical {
+        background: #B3261E;
+    }
+
+    .dot.warning {
+        background: #E08A00;
+    }
+
+.list-text {
+    flex: 1;
+}
+
+.time {
+    font-size: 12px;
+    color: #4A5868;
+    white-space: nowrap;
+}
+
+.section-title {
+    font-size: 15px;
+    font-weight: bold;
+    margin: 0;
+}
+
+/* ---------- Settings page: on/off switches ---------- */
+.setting-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid #E6ECF2;
+}
+
+.setting-text {
+    flex: 1;
+}
+
+.switch {
+    width: 52px;
+    min-height: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 16px;
+    padding: 3px;
+    display: flex;
+    background: #B8C4D0; /* grey when off */
+    justify-content: flex-start;
+    flex-shrink: 0;
+}
+
+    .switch.on {
+        background: #1F8A5B; /* green when on */
+        justify-content: flex-end;
+    }
+
+.switch-knob {
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: white;
+}
+
+.stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 0;
+}
+
+.round-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    border: 1px solid #C9D6E3;
+    background: white;
+    color: #0B2E59;
+    font-size: 22px;
+}
+
+/* ---------- Login form ---------- */
+.form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 14px;
+}
+
+    .form-field label {
+        font-size: 14px;
+        font-weight: bold;
+    }
+
+    .form-field input {
+        font-family: inherit;
+        font-size: 16px;
+        min-height: 46px;
+        padding: 0 12px;
+        border: 1px solid #C9D6E3;
+        border-radius: 10px;
+        background: white;
+        color: #0B2E59;
+    }
+
+.error-text {
+    color: #B3261E;
+    font-size: 14px;
+    font-weight: bold;
+    margin-top: 12px;
+}
+
+/* ---------- Messages ---------- */
+/* Red banner at the top when the server can't be reached */
+.connection-banner {
+    background: #FDECEA;
+    color: #8C1D18;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: bold;
+    margin-bottom: 12px;
+}
+/* Pop-up box when a new alert arrives */
+.toast {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    max-width: 400px;
+    margin: 0 auto;
+    background: #B3261E;
+    color: white;
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-weight: bold;
+    z-index: 10;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+    .toast.warning {
+        background: #8A5300;
+    }
+
+/* ---------- Bottom menu ---------- */
+.bottom-nav {
+    position: fixed; /* stuck to the bottom of the screen */
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 72px;
+    background: white;
+    border-top: 1px solid #DDE5EE;
+    display: flex;
+}
+
+    .bottom-nav a {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        color: #5B6B7C;
+        font-size: 11px;
+    }
+
+        .bottom-nav a.active {
+            color: #1673C8; /* the open page shows in blue */
+        }
+
+    .bottom-nav svg {
+        width: 22px;
+        height: 22px;
+    }
+/* Red number above "Alerts" */
+.nav-count {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    margin-left: 6px;
+    background: #B3261E;
+    color: white;
+    font-size: 10px;
+    border-radius: 9px;
+    padding: 1px 6px;
+}
+
+/* ---------- Printing: hide menu and buttons ---------- */
+@media print {
+    .bottom-nav,
+    button,
+    .connection-banner,
+    .toast {
+        display: none !important;
+    }
+}
+
+
+/* =========================================================
+   DARK MODE
+   When <body> has the "dark" class, these colours replace
+   the ones above.
+   ========================================================= */
+body.dark {
+    background: #0E1621;
+    color: #E6EEF7;
+}
+
+    body.dark a,
+    body.dark .link-btn {
+        color: #6CB2F5;
+    }
+
+    body.dark .card,
+    body.dark .tile,
+    body.dark .list-row,
+    body.dark .bottom-nav {
+        background: #172231;
+    }
+
+    body.dark .hero-card {
+        border: 1px solid #24497A;
+    }
+
+    body.dark .muted,
+    body.dark .subtitle,
+    body.dark .tile-label,
+    body.dark .bar-label,
+    body.dark .scale-labels,
+    body.dark .time,
+    body.dark .text-muted,
+    body.dark .bottom-nav a {
+        color: #9FB0C3;
+    }
+
+    body.dark .status-box,
+    body.dark .badge,
+    body.dark .tile-green {
+        background: #12352A;
+        color: #8FE0B8;
+    }
+
+        body.dark .status-box.danger,
+        body.dark .connection-banner {
+            background: #4A1C1A;
+            color: #FFB4AB;
+        }
+
+        body.dark .status-box.inactive,
+        body.dark .badge.inactive {
+            background: #263446;
+            color: #9FB0C3;
+        }
+
+    body.dark .text-green {
+        color: #4CC38A;
+    }
+
+    body.dark .text-red {
+        color: #FF8A80;
+    }
+
+    body.dark .text-orange {
+        color: #FFB866;
+    }
+
+    body.dark .chart {
+        border-bottom-color: #263446;
+    }
+
+    body.dark .bar {
+        background: #35587F;
+    }
+
+        body.dark .bar.latest {
+            background: #4A9BEA;
+        }
+
+    body.dark .pressure-track {
+        background: linear-gradient(90deg, #5A2A2A 0%, #5A2A2A 8%, #1F4A38 8%, #1F4A38 100%);
+    }
+
+    body.dark .pressure-marker {
+        background: #E6EEF7;
+    }
+
+    body.dark .segmented {
+        background: #0E1621;
+    }
+
+        body.dark .segmented button {
+            color: #E6EEF7;
+        }
+
+            body.dark .segmented button.selected {
+                background: #2E3F57;
+            }
+
+    body.dark .btn-outline {
+        background: transparent;
+        color: #6CB2F5;
+        border-color: #6CB2F5;
+    }
+
+    body.dark .round-btn,
+    body.dark .form-field input {
+        background: #0E1621;
+        color: #E6EEF7;
+        border-color: #33445A;
+    }
+
+    body.dark .setting-row {
+        border-top-color: #263446;
+    }
+
+    body.dark .bottom-nav {
+        border-top-color: #263446;
+    }
+
+        body.dark .bottom-nav a.active {
+            color: #6CB2F5;
+        }
+
+    body.dark .switch {
+        background: #3A4A5E;
+    }
+
+        body.dark .switch.on {
+            background: #1F8A5B;
+        }
+
+
+
+/* =========================================================
+   TANK REFILL (Live page) AND GREEN MESSAGE
+   ========================================================= */
+.tank-form {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    margin-top: 12px;
+}
+
+    .tank-form .form-field {
+        flex: 1;
+        min-width: 0; /* let the field shrink so the button fits */
+        margin-top: 0;
+    }
+
+    .tank-form input {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .tank-form button {
+        width: auto;
+        margin-top: 0;
+        padding: 0 22px;
+        min-height: 46px;
+    }
+
+.toast.success {
+    background: #1F8A5B;
+}
+
+/* ---------- Four tiles in two rows (Live page, "Last 24 hours") ---------- */
+.tile-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+/* ---------- Link that looks like a blue button (opens the simulation) ---------- */
+.btn-link,
+body.dark .btn-link {
+    display: block;
+    background: #1673C8;
+    color: white;
+    text-align: center;
+    padding: 15px;
+    margin: 14px 0 10px;
+    border-radius: 12px;
+}
+
+.center {
+    text-align: center;
+    font-size: 14px;
+}
