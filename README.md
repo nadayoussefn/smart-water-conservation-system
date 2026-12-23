@@ -1,5 +1,9 @@
 # Smart Water Conservation System — Backend v2
 
+**Open the website:** https://nadayoussefn.github.io/smart-water-conservation-system/frontend/login.html
+
+**3D simulation (no account needed):** https://nadayoussefn.github.io/smart-water-conservation-system/frontend/twin.html
+
 Flask + MySQL backend for the P04 Smart Water Conservation System. ESP32 boards
 (two flow sensors, pressure sensor, load cell, pump relay) send readings over
 HTTP; the backend detects leaks, raises alerts, emails the owner, stops the

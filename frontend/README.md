@@ -16,6 +16,8 @@ The web app of the Smart Water Conservation System (P04). It shows water use liv
 | `history.html` | Usage History | Last 7 days and last 4 weeks charts, change from last week, water cost (TL), savings, print/PDF |
 | `alerts.html` | Alerts | Newest open alert, stop pump, mark alerts as handled, all alerts |
 | `settings.html` | Settings | Start/stop pump, automatic protection, e-mail alerts, daily goal, usage before the system (for savings), dark mode, language, sign out |
+| `twin.html` | Simulation | 3D water twin of the Engineering Building: create faults, leak detective, lab. No account needed, not connected to the real device |
+| `building.html` | Whole building | Simulation with 8 flats and the night race game. No account needed |
 
 Other files:
 

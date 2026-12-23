@@ -73,6 +73,8 @@ ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size
     .view { height: 100vh; }
     .side { padding: 20px 22px 32px; }
 }
+.home { color: var(--link, var(--blue)); font: bold 15px Arial, sans-serif; text-decoration: none; padding: 8px 0; }
+.home[hidden] { display: none; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -94,6 +96,7 @@ ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size
     </section>
 
     <section class="side">
+        <a class="home" id="home" href="login.html"></a>
         <div class="row">
             <h1 id="title"></h1>
             <div class="seg" id="langs" role="group" aria-label="Language"><button type="button" data-v="tr">TR</button><button type="button" data-v="en">EN</button></div>
@@ -579,6 +582,10 @@ function sensorInfo(id) {               // name, unit, highest value, real value
 function texts() {
     document.documentElement.lang = lang ? "tr" : "en";
     document.title = t("title");
+    // Back to the website: Home when signed in, otherwise the login page. Hidden when this page is shown inside another page.
+    $("home").textContent = lang ? "← Web sitesi" : "← Website";
+    $("home").href = store.get("token") ? "index.html" : "login.html";
+    $("home").hidden = window.top !== window;
     for (const [id, key] of Object.entries({ title: "title", g1: "g1", g2: "g2", g3: "g3", g4: "g4", "fault-title": "faultTitle", "kind-label": "kindLabel", "place-label": "place", create: "create", repair: "repair",
         "case-title": "caseTitle", "case-text": "caseText", "case-start": "caseStart", "guess-kind-label": "guessKind", "guess-place-label": "place", guess: "guess", "give-up": "giveUp", "lab-title": "labTitle", "sensor-label": "sensor",
         "fake-off": "fakeOff", "auto-label": "auto", "read-title": "readTitle", h1: "h1", h2: "h2", h3: "h3", h4: "h4", h5: "h5", k1: "k1", k2: "k2", "pump-title": "pumpTitle", "save-title": "saveTitle", "save-note": "saveNote",
