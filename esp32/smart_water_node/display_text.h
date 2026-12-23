@@ -27,6 +27,8 @@ inline void rowStatus(char* out, bool relayConfigured, bool pumpOn, bool wifi) {
 // Text for a finding type sent by the server (app/services/leak_detection.py, pump_safety.py).
 inline const char* alarmText(const char* type) {
   static const char* const T[][2] = {
+    {"LEAK_DETECTED", "! KACAK VAR"},
+    {"LEAK_SUSPECTED", "! Kacak olabilir"},
     {"TANK_LOW", "! Depo az"},
     {"PUMP_NO_PRESSURE", "! Basinc yok"},
     {"PUMP_NOT_STOPPED", "! Pompa durmadi"},
@@ -41,4 +43,10 @@ inline const char* alarmText(const char* type) {
   };
   for (auto& t : T) if (strcmp(type, t[0]) == 0) return t[1];
   return "! Uyari var";
+}
+
+// The same with the estimated amount, when the server knows it.
+inline void alarmRow(char* out, const char* type, float leakLpm) {
+  if (leakLpm > 0 && strcmp(type, "LEAK_DETECTED") == 0) snprintf(out, LCD_COLS + 1, "! KACAK %.1f L/dk", limitTo(leakLpm, 99.0f));
+  else snprintf(out, LCD_COLS + 1, "%s", alarmText(type));
 }

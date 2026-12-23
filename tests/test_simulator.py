@@ -123,32 +123,21 @@ def test_simulated_normal_running_raises_nothing(client, device):
     assert all(r["findings"] == [] and r["command"] is None for r in replies)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "KNOWN LIMIT until Faz 6: opening the tap drops the rig pressure ~40 % (0.25 -> 0.15 bar), "
-    "so the unchanged PRESSURE_DROP rule (30 %, critical) treats normal tap use as a leak and "
-    "stops the pump. strict=True: this test turns red once Faz 6 fixes it, so the mark gets removed."))
 def test_simulated_tap_use_raises_nothing(client, device):
+    """Opening the tap lowers the pressure ~40 %; that used to stop the pump (fixed in Faz 6)."""
     _, key = device
     replies = run_against_api(client, key, sim.Rig(seed=9), 15, "tap_use")
     assert all(r["command"] is None for r in replies)
     assert [f for r in replies for f in r["findings"]] == []
 
 
-def test_simulated_tap_use_with_pressure_drop_setting_raised(client, user, device):
-    """Workaround available today without touching the algorithm: raise pressure_drop_percent."""
-    device_id, key = device
-    client.patch(f"/api/devices/{device_id}", headers=user, json={"settings": {"pressure_drop_percent": 60}})
-    replies = run_against_api(client, key, sim.Rig(seed=9), 15, "tap_use")
-    assert all(r["command"] is None and r["findings"] == [] for r in replies)
-
-
-@pytest.mark.xfail(strict=True, reason=(
-    "KNOWN LIMIT until Faz 6: the leak tap lowers pressure only ~20 % and has no flow sensor, "
-    "so none of the unchanged leak rules notice it (leak estimate f(P) - tap - return is Faz 6)."))
-def test_simulated_leak_is_detected(client, device):
+def test_simulated_leak_gives_a_warning_without_calibration(client, device):
     _, key = device
-    replies = run_against_api(client, key, sim.Rig(seed=13), 15, "leak")
-    assert any(r["leak_detected"] for r in replies)
+    rig = sim.Rig(seed=13)
+    run_against_api(client, key, rig, 6, "normal")
+    replies = run_against_api(client, key, rig, 15, "leak")
+    assert "LEAK_SUSPECTED" in [f["type"] for r in replies for f in r["findings"]]
+    assert all(r["leak_flow_lpm"] is None and r["command"] is None for r in replies)
 
 
 def test_simulated_load_cell_stops_pump_before_dry_run(client, user, device):

@@ -82,6 +82,9 @@ def live():
             "tank_volume_l": r.tank_volume_l if r else None,
             "tank_source": r.tank_source if r else None,
             "leak_detected": r.leak_detected if r else False,
+            "leak_flow_est_lpm": r.leak_flow_est_lpm if r else None,
+            "leak_source": r.leak_source if r else None,
+            "leak_calibrated": info["leak_calibrated"],
             "reading_id": r.id if r else None,
         })
 

@@ -1,12 +1,14 @@
 """Endpoints for the mobile/web app (JWT login required)."""
 import re
+from datetime import timedelta
 
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from ..extensions import db
-from ..models import Alert, Device, PumpCommand, Reading, ValveCommand
-from ..services import pump
+from ..models import Alert, Device, PumpCommand, Reading, ValveCommand, iso, utcnow
+from ..services import leak_estimate, pump
+from ..services.ingestion import calibration_running, leak_sample
 # from ..services import valve        # REMOVED HARDWARE: valve (replaced by the pump)
 from ..services.reports import chart_series, consumption_report, pump_runtime, uptime
 from .common import error, json_body, owned_device, pagination, parse_time
@@ -39,6 +41,9 @@ SETTING_RULES = {
     "tank_level_source": (("estimate", "load_cell"), None, None),
     "tank_empty_weight_g": (float, -100_000, 100_000),
     "tank_mismatch_l": (float, 0.05, 1000),
+    # leak estimate
+    "leak_warn_lpm": (float, 0.3, 100),
+    "leak_alarm_lpm": (float, 0.3, 100),
 }
 
 
@@ -241,6 +246,65 @@ def set_tank(device_id):
                     "water_destination": device.water_destination})
 
 
+def _calibration_samples(device):
+    rows = (Reading.query.filter(Reading.device_id == device.id, Reading.recorded_at >= device.leak_cal_started_at,
+                                 Reading.pump_state == "ON", Reading.return_flow_lpm.isnot(None),
+                                 Reading.pressure >= device.pump_min_pressure_bar)
+            .order_by(Reading.recorded_at, Reading.id).limit(2000))
+    return [leak_sample(r) for r in rows]
+
+
+def _calibration_state(device):
+    running = calibration_running(device, utcnow())
+    body = {"calibrated": device.pump_curve_json is not None, "curve": device.pump_curve,
+            "running": running, "started_at": iso(device.leak_cal_started_at) if running else None}
+    if running:
+        samples = _calibration_samples(device)
+        body["readings"] = len(samples)
+        body["pressure_min"] = min((s.pressure for s in samples), default=None)
+        body["pressure_max"] = max((s.pressure for s in samples), default=None)
+    return body
+
+
+@bp.get("/<int:device_id>/leak-calibration")
+@jwt_required()
+def get_leak_calibration(device_id):
+    return jsonify(_calibration_state(owned_device(device_id)))
+
+
+@bp.post("/<int:device_id>/leak-calibration")
+@jwt_required()
+def leak_calibration(device_id):
+    """Measure how much water the pump delivers at each pressure. {"action": ...}
+    "start":  close the leak tap, run the pump, then hold the tap closed / half open / open for ~40 s each
+    "finish": fit the readings since "start" and use the result
+    "cancel": stop without a result (an earlier calibration stays)      "clear": forget the calibration
+    No leak is reported while a calibration is running (30 minutes at most)."""
+    device = owned_device(device_id)
+    action = (json_body() or {}).get("action")
+    if action == "start":
+        device.leak_cal_started_at = utcnow()
+    elif action == "cancel":
+        device.leak_cal_started_at = None
+    elif action == "clear":
+        device.leak_cal_started_at = None
+        device.pump_curve = None
+    elif action == "finish":
+        if not calibration_running(device, utcnow()):
+            return error("No calibration is running", 409)
+        try:
+            curve = leak_estimate.fit_curve(_calibration_samples(device))
+        except leak_estimate.CalibrationError as e:
+            return error(str(e))   # still running: more readings can be added
+        curve["calibrated_at"] = iso(utcnow())
+        device.pump_curve = curve
+        device.leak_cal_started_at = None
+    else:
+        return error("action must be start, finish, cancel or clear")
+    db.session.commit()
+    return jsonify(_calibration_state(device))
+
+
 @bp.get("/<int:device_id>/readings")
 @jwt_required()
 def list_readings(device_id):
@@ -279,6 +343,15 @@ def device_status(device_id):
         "min_l": device.tank_min_l,
         "level_source_setting": device.tank_level_source,
         "water_destination": device.water_destination,
+    }
+    leaked = db.session.query(db.func.sum(Reading.leak_volume_est_l)).filter(
+        Reading.device_id == device.id, Reading.recorded_at >= utcnow() - timedelta(hours=24)).scalar()
+    body["leak"] = {
+        "flow_lpm": latest.leak_flow_est_lpm if latest else None,
+        "source": latest.leak_source if latest else None,
+        "volume_24h_l": round(leaked, 2) if leaked is not None else None,
+        "calibrated": device.pump_curve_json is not None,
+        "calibration_running": calibration_running(device, utcnow()),
     }
     return jsonify(body)
 

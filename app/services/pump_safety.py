@@ -50,7 +50,7 @@ class TankLevel:
 
 
 def update_estimate(estimate_l, water_destination, tap_volume_l):
-    """Scenario A: tap water leaves the tank only when it goes to a separate container."""
+    """Scenario A: tap and leak water leave the tank only when they go to a separate container."""
     if estimate_l is None:
         return None
     if water_destination == "container":

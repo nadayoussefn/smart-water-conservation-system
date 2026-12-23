@@ -1,5 +1,6 @@
 """Database models. Times are stored in UTC."""
 import hashlib
+import json
 import secrets
 from datetime import datetime, timezone
 
@@ -108,6 +109,12 @@ class Device(db.Model):
     night_end_hour = db.Column(db.Integer, default=5, nullable=False)
     night_flow_lpm = db.Column(db.Float, default=0.5, nullable=False)
 
+    # Leak estimate for the rig (services/leak_estimate.py)
+    leak_warn_lpm = db.Column(db.Float, default=0.6, server_default="0.6", nullable=False)
+    leak_alarm_lpm = db.Column(db.Float, default=1.4, server_default="1.4", nullable=False)
+    pump_curve_json = db.Column(db.Text)          # result of the leak calibration; null = not calibrated
+    leak_cal_started_at = db.Column(db.DateTime)  # set while a calibration is running
+
     # Reports
     baseline_daily_liters = db.Column(db.Float)  # usage before the system; null = not set
 
@@ -129,7 +136,22 @@ class Device(db.Model):
         # tank
         "water_destination", "tank_capacity_l", "tank_min_l", "tank_level_source",
         "tank_empty_weight_g", "tank_mismatch_l",
+        # leak estimate
+        "leak_warn_lpm", "leak_alarm_lpm",
     )
+
+    @property
+    def pump_curve(self):
+        return json.loads(self.pump_curve_json) if self.pump_curve_json else None
+
+    @pump_curve.setter
+    def pump_curve(self, curve):
+        self.pump_curve_json = json.dumps(curve) if curve else None
+
+    @property
+    def leak_scale_usable(self):
+        """The load cell can measure the leak only if tap and leak water leave the tank for good."""
+        return self.tank_level_source == "load_cell" and self.water_destination == "container"
 
     @staticmethod
     def new_api_key():
@@ -154,6 +176,7 @@ class Device(db.Model):
             # "valve_state": self.valve_state,   # REMOVED HARDWARE: valve
             "pump_state": self.pump_state,
             "tank_volume_est_l": self.tank_volume_est_l,
+            "leak_calibrated": self.pump_curve_json is not None,
             "online": online,
             "last_seen_at": iso(self.last_seen_at),
             "firmware_version": self.firmware_version,
@@ -186,8 +209,9 @@ class Reading(db.Model):
     tank_weight_g = db.Column(db.Float)        # scenario B: load cell reading
     tank_volume_l = db.Column(db.Float)        # tank volume used for this reading (measured or estimated)
     tank_source = db.Column(db.String(10))     # load_cell / estimate / null
-    leak_flow_est_lpm = db.Column(db.Float)    # Faz 6: estimated leak flow
-    leak_volume_est_l = db.Column(db.Float)    # Faz 6: estimated leak volume since previous reading
+    leak_flow_est_lpm = db.Column(db.Float)    # estimated leak flow; null = unknown (not calibrated, pump off)
+    leak_volume_est_l = db.Column(db.Float)    # estimated leak volume since previous reading
+    leak_source = db.Column(db.String(10))     # scale / curve / null
 
     def to_dict(self):
         return {
@@ -207,6 +231,7 @@ class Reading(db.Model):
             "tank_source": self.tank_source,
             "leak_flow_est_lpm": self.leak_flow_est_lpm,
             "leak_volume_est_l": _round(self.leak_volume_est_l, 3),
+            "leak_source": self.leak_source,
             "leak_detected": self.leak_detected,
             "recorded_at": iso(self.recorded_at),
         }

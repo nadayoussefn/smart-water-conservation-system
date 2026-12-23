@@ -3,7 +3,7 @@
 -- Run:  mysql -u root -p < schema.sql      (for a NEW, empty database)
 -- An EXISTING smart_water_v2 database is upgraded without data loss by
 -- `flask --app run upgrade-db` (also runs automatically on start), or by
--- migrations/001_hardware_integration.sql.
+-- the numbered files in migrations/.
 -- This file is generated from app/models.py.
 
 CREATE DATABASE IF NOT EXISTS smart_water_v2 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -52,6 +52,10 @@ CREATE TABLE IF NOT EXISTS devices (
 	night_start_hour INTEGER NOT NULL,
 	night_end_hour INTEGER NOT NULL,
 	night_flow_lpm FLOAT NOT NULL,
+	leak_warn_lpm FLOAT NOT NULL DEFAULT '0.6',
+	leak_alarm_lpm FLOAT NOT NULL DEFAULT '1.4',
+	pump_curve_json TEXT,
+	leak_cal_started_at DATETIME,
 	baseline_daily_liters FLOAT,
 	last_seen_at DATETIME,
 	firmware_version VARCHAR(30),
@@ -101,6 +105,7 @@ CREATE TABLE IF NOT EXISTS sensor_readings (
 	tank_source VARCHAR(10),
 	leak_flow_est_lpm FLOAT,
 	leak_volume_est_l FLOAT,
+	leak_source VARCHAR(10),
 	PRIMARY KEY (id),
 	FOREIGN KEY(device_id) REFERENCES devices (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
