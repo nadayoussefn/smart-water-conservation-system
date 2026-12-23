@@ -6,43 +6,71 @@
   Wiring, parts and calibration steps: docs/WIRING.md
 
   Pins (docs/WIRING.md explains why these):
-    GPIO27  flow sensor 1 (tap)      YF-S201 signal THROUGH A 5V->3.3V LEVEL SHIFTER (its HIGH is ~4.5-4.7 V)
+    GPIO27  flow sensor 1 (tap)      YF-S201 signal THROUGH A 10k/20k DIVIDER (its HIGH is ~4.5-4.7 V)
     GPIO26  flow sensor 2 (return)   same
     GPIO34  pressure sensor          0.5-4.5 V / 0-1.2 MPa, ADC1 (works together with WiFi), 10k series + 100nF
-    GPIO25  pump driver input        MOSFET module (HIGH = pump ON unless PUMP_ACTIVE_HIGH is false);
-                                     10k from IN to GND is required: the pin floats until setup() runs
-    GPIO32  HX711 DT   (optional load cell under the tank, HAS_LOAD_CELL 1)
+    GPIO25  pump relay IN            relay module, 5 V coil, pump on COM/NO. No resistor on IN. Find out whether
+                                     it triggers on HIGH or LOW and set PUMP_RELAY before connecting it
+    GPIO32  HX711 DT                 load cell under the tank, HX711 powered from 3.3 V
     GPIO33  HX711 SCK
+    GPIO21  LCD SDA                  20x4 I2C display, 5 V, address 0x3F, 10k from each line to GND
+    GPIO22  LCD SCL
 
-  Libraries (Library Manager): ArduinoJson v7; "HX711" by Bogdan Necula only if HAS_LOAD_CELL is 1.
+  Arduino IDE: board "ESP32 Dev Module", Partition Scheme "Minimal SPIFFS" (the default one is too small).
+  tools/flash_esp32.py builds and flashes with the right settings.
+  Libraries (Library Manager): ArduinoJson v7 and "HX711" by Bogdan Necula. The display needs none.
   WiFi, HTTPClient and Preferences come with the ESP32 Arduino core.
 
   Every REPORT_MS the board POSTs a reading to /api/device/readings. The server answers with
   {"command": {"id": 12, "action": "OFF"}} or {"command": null}; the board switches the pump
   and confirms with /api/device/commands/<id>/ack.
+  The server can be a PC on the same network (http://192.168.1.50:5000) or the online one
+  (https://....onrender.com, certificate checked). Talking to it runs in its own task: a slow or sleeping
+  server never delays the measurements, the display or the pump protection.
   Local protection, works without the server: if the pump is ON but there is no pressure and
   no flow for DRY_RUN_MS, the board stops the pump and reports local_stop_reason "DRY_RUN".
   The pump is never switched ON by the board itself (only by a command from the app).
+  The display works without WiFi too; the last row alternates between warnings and pump/WiFi state.
 */
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <Wire.h>
+#include <atomic>
+#include "lcd20x4.h"
+#include "display_text.h"
 
 // ------------------------------------------------------------------ settings to edit
-const char* WIFI_SSID = "YOUR_WIFI";
-const char* WIFI_PASS = "YOUR_PASSWORD";
-const char* SERVER    = "http://192.168.1.50:5000";   // your PC's IP, or the deployed URL
-const char* API_KEY   = "swk_PASTE_THE_KEY_FROM_POST_/api/devices";
+// WiFi, server address and device key live in secrets.h (git-ignored).
+// Copy secrets.example.h to secrets.h and fill it in; without it the example values are used.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
 
 #ifndef HAS_LOAD_CELL
-#define HAS_LOAD_CELL 0             // 1 = HX711 + load cell under the tank (scenario B)
+#define HAS_LOAD_CELL 1             // 0 = no load cell (the server then only estimates the tank level)
+#endif
+#ifndef HAS_LCD
+#define HAS_LCD 1                   // 0 = no display
 #endif
 
 const int FLOW1_PIN = 27, FLOW2_PIN = 26, PRESSURE_PIN = 34, PUMP_PIN = 25;
 const int HX711_DT_PIN = 32, HX711_SCK_PIN = 33;
+const int LCD_SDA_PIN = 21, LCD_SCL_PIN = 22;
 
-const bool PUMP_ACTIVE_HIGH = true;   // false if your driver switches the pump ON with LOW
+// Which level on IN switches the relay ON? Test it first (docs/WIRING.md 2.3). While it is UNKNOWN
+// the board never drives the relay pin and refuses ON commands: a wrong value runs the pump at boot.
+#define RELAY_UNKNOWN      0
+#define RELAY_HIGH_TRIGGER 1
+#define RELAY_LOW_TRIGGER  2
+#ifndef PUMP_RELAY
+#define PUMP_RELAY RELAY_UNKNOWN
+#endif
+const bool PUMP_CONFIGURED  = PUMP_RELAY != RELAY_UNKNOWN;
+const bool PUMP_ACTIVE_HIGH = PUMP_RELAY != RELAY_LOW_TRIGGER;
 const bool PUMP_ON_AT_BOOT  = false;  // safe default: start the pump from the app
 
 // YF-S201: ~450 pulses per litre (F = 7.5 * Q). Calibrate each sensor separately (docs/WIRING.md).
@@ -61,10 +89,20 @@ const unsigned long DRY_RUN_MS = 6000;
 const float DRY_PRESSURE_BAR = 0.05;
 const float NO_FLOW_LPM = 0.5;
 
-const char* FIRMWARE = "2.0.0";
-unsigned long REPORT_MS = 2000;       // the server can change it (next_report_in_s)
+const char* FIRMWARE = "2.3.1";
+std::atomic<unsigned long> REPORT_MS{2000};       // measuring and reporting interval; the server can change it
 
 // ------------------------------------------------------------------ state
+// Everything below that the network task also uses is read and written while holding stateLock.
+SemaphoreHandle_t stateLock;
+struct Locked { Locked() { xSemaphoreTake(stateLock, portMAX_DELAY); } ~Locked() { xSemaphoreGive(stateLock); } };
+TaskHandle_t networkTaskHandle = nullptr;
+
+struct Snapshot {                      // the last measurement, copied by the network task
+  float tapLpm = 0, returnLpm = 0, pressure = 0, grams = 0;
+  bool hasWeight = false;
+} latest;
+
 volatile uint32_t pulses1 = 0, pulses2 = 0;
 portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
 bool pumpOn = false;
@@ -74,21 +112,38 @@ const char* localStopReason = nullptr;
 float unsentTapL = 0, unsentReturnL = 0;  // kept until the server has received them
 Preferences prefs;
 
+#if HAS_LCD
+Lcd20x4 lcd;
+#endif
+char serverAlarm[LCD_COLS + 1] = "";   // most important warning in the last server reply
+bool serverAlarmCritical = false, serverReachable = true;
+bool stoppedDry = false;               // stays on the display until the pump is started again
+int  lastCommandId = 0;                // a command whose ack got lost comes again: never run it twice
+bool lastCommandDone = false, firstReply = true;
+
 #if HAS_LOAD_CELL
 #include <HX711.h>
 HX711 scale;
 long  lcOffset = 0;
 float lcScale = 1.0;                   // raw counts per gram, set with the 'c' command
+bool  lcReady = false;                 // tared and calibrated; before that no weight is sent
 #endif
 
 void IRAM_ATTR onPulse1() { portENTER_CRITICAL_ISR(&pulseMux); pulses1 = pulses1 + 1; portEXIT_CRITICAL_ISR(&pulseMux); }
 void IRAM_ATTR onPulse2() { portENTER_CRITICAL_ISR(&pulseMux); pulses2 = pulses2 + 1; portEXIT_CRITICAL_ISR(&pulseMux); }
 
-void setPump(bool on) {
+bool setPump(bool on) {   // false = refused
+  if (!PUMP_CONFIGURED) {
+    pumpOn = false;
+    if (on) Serial.println("Pump ON refused: set PUMP_RELAY first");
+    return !on;
+  }
   pumpOn = on;
+  if (on) stoppedDry = false;
   digitalWrite(PUMP_PIN, (on == PUMP_ACTIVE_HIGH) ? HIGH : LOW);
   noPressureSince = 0;
   Serial.printf("Pump %s\n", on ? "ON" : "OFF");
+  return true;
 }
 
 float readSensorVolts() {
@@ -111,27 +166,44 @@ void calibratePressureZero() {
 }
 
 #if HAS_LOAD_CELL
+// Average of n samples. Gives up when the HX711 does not answer, so a broken cable cannot stall the
+// board (the library's own read() waits forever). 0, -1 and full scale mean a wiring fault.
+bool readRaw(int n, long& raw) {
+  int64_t sum = 0;
+  for (int i = 0; i < n; i++) {
+    if (!scale.wait_ready_timeout(200)) return false;
+    long v = scale.read();
+    if (v == 0 || v == -1 || v >= 8388607L || v <= -8388608L) return false;
+    sum += v;
+  }
+  raw = (long)(sum / n);
+  return true;
+}
+
 bool readTankWeight(float& grams) {
-  if (!scale.wait_ready_timeout(200)) return false;
-  long raw = scale.read_average(5);
+  long raw;
+  if (!readRaw(5, raw)) return false;
   grams = (raw - lcOffset) / lcScale;
   return true;
 }
 
 void loadCellCommands() {
-  // Serial monitor (115200): t = tare (nothing / empty demijohn on the scale),
-  // c 2000 = calibrate with a known 2000 g weight on the scale, p = print weight.
+  // Serial monitor (115200), in this order:
+  //   t       tare with the EMPTY demijohn on the scale (then grams = water, server tank_empty_weight_g = 0)
+  //   c 2000  add a known weight, here 2000 g, next to it and calibrate
+  //   p       print the weight
   if (!Serial.available()) return;
   String line = Serial.readStringUntil('\n');
   line.trim();
+  long raw;
   if (line == "t") {
-    lcOffset = scale.read_average(20);
+    if (!readRaw(20, raw)) { Serial.println("HX711 not answering, check the wiring"); return; }
+    lcOffset = raw;
     prefs.putLong("lc_off", lcOffset);
     Serial.printf("Tare done, offset %ld\n", lcOffset);
   } else if (line.startsWith("c ")) {
     float known = line.substring(2).toFloat();
-    long raw = scale.read_average(20);
-    if (known > 0 && raw != lcOffset) {
+    if (known > 0 && readRaw(20, raw) && raw != lcOffset) {
       lcScale = (raw - lcOffset) / known;
       prefs.putFloat("lc_scale", lcScale);
       Serial.printf("Scale set: %.4f counts per gram\n", lcScale);
@@ -140,28 +212,162 @@ void loadCellCommands() {
     }
   } else if (line == "p") {
     float g;
-    if (readTankWeight(g)) Serial.printf("Weight %.1f g\n", g); else Serial.println("HX711 not ready");
+    if (readTankWeight(g)) Serial.printf("Weight %.1f g%s\n", g, lcReady ? "" : " (not calibrated)"); else Serial.println("HX711 not answering");
   }
+  lcReady = prefs.isKey("lc_off") && prefs.isKey("lc_scale");
 }
 #endif
 
-void ackCommand(int id, bool ok) {
-  HTTPClient http;
-  http.begin(String(SERVER) + "/api/device/commands/" + id + "/ack");
-  http.setTimeout(3000);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-API-Key", API_KEY);
-  String body = String("{\"success\":") + (ok ? "true" : "false") +
-                ",\"pump_state\":\"" + (pumpOn ? "ON" : "OFF") + "\"}";
-  http.POST(body);
-  http.end();
+// Fills the four rows; loop() sends them to the display after releasing stateLock.
+void prepareDisplay(float pressure, float tapLpm, float returnLpm, TankState tank, float litres, bool wifi) {
+#if HAS_LCD
+  char row[LCD_COLS + 1];
+  rowPressure(row, pressure);          lcd.setRow(0, row);
+  rowFlows(row, tapLpm, returnLpm);    lcd.setRow(1, row);
+  rowTank(row, tank, litres);          lcd.setRow(2, row);
+  const char* alarm = nullptr;
+  if (stoppedDry) alarm = alarmText("PUMP_LOCAL_STOP");
+  else if (wifi && serverAlarm[0] && serverAlarmCritical) alarm = serverAlarm;
+  else if (wifi && !serverReachable) alarm = "! No server";
+  else if (wifi && serverAlarm[0]) alarm = serverAlarm;
+  static uint8_t turn = 0;             // warning twice, then pump/WiFi state once
+  if (alarm && ++turn % 3 != 0) snprintf(row, sizeof(row), "%s", alarm);
+  else rowStatus(row, PUMP_CONFIGURED, pumpOn, wifi);
+  lcd.setRow(3, row);
+#endif
+}
+
+void rememberAlarms(JsonVariant findings, float leakLpm) {
+  serverAlarm[0] = 0;
+  serverAlarmCritical = false;
+  for (JsonVariant f : findings.as<JsonArray>()) {
+    bool critical = strcmp(f["severity"] | "", "critical") == 0;
+    if (serverAlarm[0] && !(critical && !serverAlarmCritical)) continue;   // keep the first, critical wins
+    alarmRow(serverAlarm, f["type"] | "", leakLpm);
+    serverAlarmCritical = critical;
+  }
+}
+
+// One connection is kept open to an https server: a new one costs a second or more of encryption work.
+int postJson(HTTPClient& http, const String& path, const String& body, String* answer) {
+  const String url = String(SERVER) + path;
+  const bool secure = url.startsWith("https:");
+  int code = 0;
+  for (int attempt = 0; attempt < 2; attempt++) {
+    http.setReuse(secure);
+    http.setConnectTimeout(secure ? 10000 : 3000);
+    http.setTimeout(secure ? 10000 : 4000);
+    http.begin(url);
+    if (secure) http.useBuiltinCACertBundle();
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("X-API-Key", API_KEY);
+    code = http.POST(body);
+    if (code > 0 && answer) *answer = http.getString();
+    if (code <= 0) http.setReuse(false);       // drop a broken connection
+    http.end();
+    // The server closed the idle connection before anything was sent: safe to try once more.
+    if (code != HTTPC_ERROR_SEND_HEADER_FAILED && code != HTTPC_ERROR_NOT_CONNECTED) break;
+  }
+  return code;
+}
+
+// Runs a pump command from the server and returns whether it was done. Call it while holding stateLock.
+bool runCommand(int id, const char* action, bool queuedBeforeBoot) {
+  bool on = strcmp(action, "ON") == 0, off = strcmp(action, "OFF") == 0;
+  if (id == lastCommandId) return lastCommandDone;      // only the ack was lost: never run it twice
+  lastCommandId = id;
+  if (on && queuedBeforeBoot) lastCommandDone = false;  // old request: nobody may be watching the rig now
+  else lastCommandDone = (on || off) && setPump(on);
+  return lastCommandDone;
+}
+
+void reportOnce(HTTPClient& http) {
+  JsonDocument doc;
+  float sentTapL, sentReturnL;
+  bool sentStop;
+  {
+    Locked lock;
+    sentTapL = unsentTapL;
+    sentReturnL = unsentReturnL;
+    sentStop = localStopReason != nullptr;
+    doc["tap_flow_lpm"] = latest.tapLpm;
+    doc["return_flow_lpm"] = latest.returnLpm;
+    doc["pressure"] = latest.pressure;
+    doc["pump_state"] = pumpOn ? "ON" : "OFF";
+    if (latest.hasWeight) doc["tank_weight_g"] = latest.grams;   // missing -> server raises LOAD_CELL_FAULT
+    if (sentStop) doc["local_stop_reason"] = localStopReason;
+  }
+  doc["tap_volume_l"] = sentTapL;
+  doc["return_volume_l"] = sentReturnL;
+  doc["rssi"] = WiFi.RSSI();
+  doc["firmware"] = FIRMWARE;
+  String body, answer;
+  serializeJson(doc, body);
+
+  int code = postJson(http, "/api/device/readings", body, &answer);
+  JsonDocument reply;
+  bool valid = code == 201 && !deserializeJson(reply, answer);
+  int commandId = 0;
+  bool done = false, on = false;
+  {
+    Locked lock;
+    serverReachable = code == 201;
+    if (code == 201) {
+      unsentTapL -= sentTapL;          // water measured while sending stays for the next report
+      unsentReturnL -= sentReturnL;
+      if (sentStop) localStopReason = nullptr;
+    }
+    if (valid) {
+      unsigned long seconds = reply["next_report_in_s"] | 0UL;
+      if (seconds >= 1 && seconds <= 60) REPORT_MS = seconds * 1000;
+      rememberAlarms(reply["findings"], reply["leak_flow_lpm"] | 0.0f);
+      JsonVariant cmd = reply["command"];
+      if (!cmd.isNull()) {
+        commandId = cmd["id"].as<int>();
+        const char* action = cmd["action"] | "";
+        done = runCommand(commandId, action, firstReply);
+        Serial.printf("Pump command %s %s\n", action, done ? "executed" : "refused");
+      }
+      firstReply = false;
+    }
+    on = pumpOn;
+  }
+  if (code != 201) Serial.printf("Server error %d\n", code);
+  if (commandId) {
+    String ack = String("{\"success\":") + (done ? "true" : "false") + ",\"pump_state\":\"" + (on ? "ON" : "OFF") + "\"}";
+    postJson(http, String("/api/device/commands/") + commandId + "/ack", ack, nullptr);
+  }
+}
+
+void networkTask(void*) {
+  static HTTPClient http;
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);   // a new measurement is ready; missed ones are not queued
+    if (WiFi.status() == WL_CONNECTED) reportOnce(http);
+  }
 }
 
 void setup() {
+  stateLock = xSemaphoreCreateMutex();
   // Pump pin first, so the pump never starts by accident while booting.
-  pinMode(PUMP_PIN, OUTPUT);
-  digitalWrite(PUMP_PIN, PUMP_ACTIVE_HIGH ? LOW : HIGH);
+  if (PUMP_CONFIGURED) {
+    gpio_set_level((gpio_num_t)PUMP_PIN, PUMP_ACTIVE_HIGH ? 0 : 1);  // OFF level before it is an output
+    pinMode(PUMP_PIN, OUTPUT);
+    digitalWrite(PUMP_PIN, PUMP_ACTIVE_HIGH ? LOW : HIGH);
+  } else {
+    pinMode(PUMP_PIN, INPUT);   // floating = relay released
+  }
   Serial.begin(115200);
+
+#if HAS_LCD
+  Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN, 100000);
+  Wire.setTimeOut(20);                 // ms; a stuck display bus must not hold up the board
+  lcd.begin(Wire);
+  if (lcd.present()) Serial.printf("LCD found at 0x%02X\n", lcd.address()); else Serial.println("LCD not found (0x3F, 0x27)");
+  lcd.setRow(0, "Smart Water System");
+  lcd.setRow(1, "Starting...");
+  lcd.refresh();
+#endif
 
   pinMode(FLOW1_PIN, INPUT_PULLUP);
   pinMode(FLOW2_PIN, INPUT_PULLUP);
@@ -169,7 +375,9 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(FLOW2_PIN), onPulse2, FALLING);
 
   analogReadResolution(12);
-  analogSetPinAttenuation(PRESSURE_PIN, ADC_0db);
+  // Not analogSetPinAttenuation(): core 3+ ignores it before the first read, and it would keep the
+  // millivolt calibration of the 11 dB range. The global call sets both; this is the only analog pin.
+  analogSetAttenuation(ADC_0db);
   calibratePressureZero();
 
   prefs.begin("swcs", false);
@@ -177,13 +385,17 @@ void setup() {
   scale.begin(HX711_DT_PIN, HX711_SCK_PIN);
   lcOffset = prefs.getLong("lc_off", 0);
   lcScale = prefs.getFloat("lc_scale", 1.0);
-  Serial.printf("Load cell: offset %ld, scale %.4f (commands: t, c <grams>, p)\n", lcOffset, lcScale);
+  lcReady = prefs.isKey("lc_off") && prefs.isKey("lc_scale");
+  Serial.printf("Load cell: %s (commands: t, c <grams>, p)\n", lcReady ? "calibrated" : "NOT calibrated, no weight is sent");
 #endif
 
-  setPump(PUMP_ON_AT_BOOT);
+  setPump(PUMP_ON_AT_BOOT);            // the network task does not run yet
+  Serial.printf("Firmware %s, relay %s, server %s\n", FIRMWARE,
+                PUMP_CONFIGURED ? (PUMP_ACTIVE_HIGH ? "HIGH trigger" : "LOW trigger") : "NOT SET", SERVER);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);   // not waited for: the pump protection runs without WiFi
+  xTaskCreatePinnedToCore(networkTask, "network", 12288, nullptr, 1, &networkTaskHandle, 0);   // loop() runs on core 1
   lastReport = millis();
 }
 
@@ -205,65 +417,49 @@ void loop() {
   float tapL = c1 / PULSES_PER_L_1, returnL = c2 / PULSES_PER_L_2;
   float tapLpm = tapL / elapsedMin, returnLpm = returnL / elapsedMin;
   float pressure = readPressureBar();
-  unsentTapL += tapL;
-  unsentReturnL += returnL;
 
-  // Local dry-run protection (no server needed).
-  if (pumpOn && pressure < DRY_PRESSURE_BAR && tapLpm < NO_FLOW_LPM && returnLpm < NO_FLOW_LPM) {
-    if (noPressureSince == 0) noPressureSince = now;
-    if (now - noPressureSince >= DRY_RUN_MS) {
-      setPump(false);
-      localStopReason = "DRY_RUN";
-    }
-  } else {
-    noPressureSince = 0;
-  }
-
-  Serial.printf("P=%.3f bar tap=%.2f ret=%.2f L/min pump=%s\n", pressure, tapLpm, returnLpm, pumpOn ? "ON" : "OFF");
-  if (WiFi.status() != WL_CONNECTED) return;
-
-  JsonDocument doc;
-  doc["tap_flow_lpm"] = tapLpm;
-  doc["return_flow_lpm"] = returnLpm;
-  doc["pressure"] = pressure;
-  doc["tap_volume_l"] = unsentTapL;
-  doc["return_volume_l"] = unsentReturnL;
-  doc["pump_state"] = pumpOn ? "ON" : "OFF";
-#if HAS_LOAD_CELL
-  float grams;
-  if (readTankWeight(grams)) doc["tank_weight_g"] = grams;   // missing -> server raises LOAD_CELL_FAULT
-#endif
-  if (localStopReason) doc["local_stop_reason"] = localStopReason;
-  doc["rssi"] = WiFi.RSSI();
-  doc["firmware"] = FIRMWARE;
-  String body;
-  serializeJson(doc, body);
-
-  HTTPClient http;
-  http.begin(String(SERVER) + "/api/device/readings");
-  http.setTimeout(3000);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-API-Key", API_KEY);
-  int code = http.POST(body);
-  if (code == 201) {
-    unsentTapL = unsentReturnL = 0;
-    localStopReason = nullptr;
-    JsonDocument reply;
-    if (!deserializeJson(reply, http.getString())) {
-      if (!reply["next_report_in_s"].isNull()) REPORT_MS = reply["next_report_in_s"].as<unsigned long>() * 1000;
-      JsonVariant cmd = reply["command"];
-      if (!cmd.isNull()) {
-        const char* action = cmd["action"] | "";
-        bool known = strcmp(action, "ON") == 0 || strcmp(action, "OFF") == 0;
-        if (known) setPump(strcmp(action, "ON") == 0);
-        http.end();
-        ackCommand(cmd["id"].as<int>(), known);
-        Serial.printf("Pump command %s %s\n", action, known ? "executed" : "unknown");
-        return;
+  {
+    Locked lock;
+    unsentTapL += tapL;
+    unsentReturnL += returnL;
+    // Local dry-run protection (no server needed).
+    if (pumpOn && pressure < DRY_PRESSURE_BAR && tapLpm < NO_FLOW_LPM && returnLpm < NO_FLOW_LPM) {
+      if (noPressureSince == 0) noPressureSince = now;
+      if (now - noPressureSince >= DRY_RUN_MS) {
+        setPump(false);
+        localStopReason = "DRY_RUN";
+        stoppedDry = true;
       }
+    } else {
+      noPressureSince = 0;
     }
-  } else {
-    Serial.printf("Server error %d\n", code);
   }
-  http.end();
+
+  static bool wasConnected = false;
+  bool connected = WiFi.status() == WL_CONNECTED;
+  if (connected && !wasConnected) Serial.printf("WiFi connected, IP %s, RSSI %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  if (!connected) Serial.printf("WiFi not connected (status %d)\n", (int)WiFi.status());
+  wasConnected = connected;
+
+  TankState tank = TANK_NOT_USED;
+  float grams = 0;
+#if HAS_LOAD_CELL
+  bool weightOk = readTankWeight(grams);   // up to a second, so outside the lock
+  tank = !weightOk ? TANK_NO_SENSOR : lcReady ? TANK_OK : TANK_NOT_CALIBRATED;
+#endif
+
+  {
+    Locked lock;
+    latest.tapLpm = tapLpm;
+    latest.returnLpm = returnLpm;
+    latest.pressure = pressure;
+    latest.grams = grams;
+    latest.hasWeight = tank == TANK_OK;
+    prepareDisplay(pressure, tapLpm, returnLpm, tank, grams / 1000.0, connected);
+    Serial.printf("P=%.3f bar tap=%.2f ret=%.2f L/min pump=%s\n", pressure, tapLpm, returnLpm, pumpOn ? "ON" : "OFF");
+  }
+#if HAS_LCD
+  lcd.refresh();
+#endif
+  xTaskNotifyGive(networkTaskHandle);
 }

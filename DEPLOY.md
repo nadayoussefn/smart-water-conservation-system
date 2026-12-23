@@ -29,11 +29,14 @@ fix it under **Environment** and save.
 ## 3. Use the address
 
 - **Website:** `const API = "https://....onrender.com";` with no `/` at the end.
-- **ESP32:** `SERVER = "https://....onrender.com"` in `smart_water_node.ino`.
-- Accounts and devices on your PC are not copied. Register again on the online version and
-  put the new device key on the ESP32.
-- The ESP32 opens a new https connection for every report. If the Serial Monitor shows timeouts
-  (`-11`), raise `http.setTimeout(3000)` to `8000` in the two places it is used.
+- **ESP32:** run `tools/register_device.py --server https://....onrender.com` on a PC. It asks for the
+  e-mail and password of a website account, adds the device and writes the address and the device key to
+  `esp32/smart_water_node/secrets.h`. Add the WiFi name and password there, then run `tools/flash_esp32.py`.
+- Accounts and devices on your PC are not copied. Register again on the online version, then
+  run the tool above.
+- Firmware 2.2 or newer is needed: it checks the https certificate, keeps one connection open and talks to
+  the server in a separate task, so a sleeping server does not delay the pump protection. While the server
+  wakes up, the Serial Monitor shows a few `Server error` lines and the display "No server".
 
 ## Limits of the free plans
 

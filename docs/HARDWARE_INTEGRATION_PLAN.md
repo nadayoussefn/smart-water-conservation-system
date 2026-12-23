@@ -1,200 +1,155 @@
-# Donanım Entegrasyonu Planı
+# Hardware integration plan
 
-Branch: `hardware-integration` · Son güncelleme: 2026-12-19
+Last update: 2026-12-23
 
-Bu belge, mevcut Flask + MySQL + Docker + ESP32 backend'inin güncel fiziksel
-düzeneğe uyarlanma planıdır. Her faz bitince testler çalıştırılır, sonuç
-raporlanır ve bir sonraki faz için onay beklenir.
+How the Flask + MySQL + Docker + ESP32 backend is adapted to the physical test rig. After each phase the
+tests are run, the result is reported and the next phase waits for approval.
 
-## 1. Düzenek (kesinleşen)
+## 1. The rig
 
 ```
-[10 L düz damacana] → [AW500S pompa] → [Basınç] → ana hat
-                                          ├─ 1. çıkış → [Akış-1, YF-S201] → normal musluk
-                                          ├─ 2. çıkış → kaçak musluğu (sensörsüz)
-                                          └─ hat devam → [Akış-2, YF-S201] → depo (dönüş hattı, hep açık)
+[10 L tank] → [AW500S pump] → [pressure sensor] → main line
+                                 ├─ 1st outlet → [flow sensor 1, YF-S201] → normal tap → container
+                                 ├─ 2nd outlet → leak tap (no sensor) → container
+                                 └─ line goes on → [flow sensor 2, YF-S201] → tank (return line, always open)
 ```
 
-| Parça | Bilgi |
+| Part | Details |
 |---|---|
-| ESP32-WROOM-32U | Harici antenli |
-| YF-S201 × 2 | 1–30 L/dk, darbe çıkışı (~450 darbe/L, kalibre edilecek) |
-| DN10 basınç sensörü | 5 V besleme, 0,5–4,5 V çıkış, 0–1,2 MPa (0–12 bar) |
-| AW500S pompa | 24 V, 920 mA, 22 W, **2 telli (+/−)** → sadece aç/kapa |
-| Depo | 10 L düz damacana |
-| Load cell (Senaryo B, kesin değil) | Damacananın altında; genelde HX711 yükselteç kartıyla okunur. Kapasite ≥ 20 kg önerilir (10 kg su + damacana + pay) |
+| ESP32 | 38-pin board with ESP-32U module, needs an external antenna |
+| YF-S201 × 2 | 1–30 L/min, pulse output (~450 pulses/L, to be calibrated) |
+| DN10 pressure sensor | 5 V supply, 0.5–4.5 V output, 0–1.2 MPa (0–12 bar) |
+| AW500S pump | 24 V, 920 mA, 22 W, **2 wires (+/−)** → on/off only |
+| Tank | 10 L flat demijohn |
+| Load cell | 20 kg bar type with an HX711 board, under the tank |
+| Display | 20x4 LCD, I2C, 5 V |
 
-AW500S datasheet eğrisi (yaklaşık, grafikten okunmuştur):
+AW500S datasheet curve (approximate, read from the graph):
 
-| Basma yüksekliği | 0 m | 1 m | 2 m | 3 m | 4 m | 5,2 m |
+| Head | 0 m | 1 m | 2 m | 3 m | 4 m | 5.2 m |
 |---|---|---|---|---|---|---|
-| Debi (L/dk) | 13,3 | 10,3 | ~8,0 | ~6,3 | ~3,3 | 0 |
-| Basınç (bar, ≈) | 0 | 0,10 | 0,20 | 0,29 | 0,39 | 0,51 |
+| Flow (L/min) | 13.3 | 10.3 | ~8.0 | ~6.3 | ~3.3 | 0 |
+| Pressure (bar, ≈) | 0 | 0.10 | 0.20 | 0.29 | 0.39 | 0.51 |
 
-Sonuç: sensör çıkışı en fazla ~0,67 V olur. Gerilim bölücü kullanılmaz,
-ESP32 ADC 0 dB zayıflatmada okunur (çözünürlük ~5 kat artar), giriş seri
-direnç + 3,3 V kıskaç diyotla korunur.
+Result: the pressure sensor output stays below about 0.67 V. It is read without a voltage divider in the
+most sensitive ESP32 range (0 dB) and protected by a series resistor.
 
-## 2. Kararlar
+## 2. Decisions
 
-| Konu | Karar |
+| Topic | Decision |
 |---|---|
-| Pompa kontrolü | Sabit 24 V'ta AÇ/KAPA. Hız kontrolü yok (2 telli pompa) |
-| Pompa sürücüsü | Henüz belli değil. Önerilen: optokuplörlü MOSFET modülü (çift AOD4184/D4184) + flyback diyot. Firmware'de `PUMP_ACTIVE_HIGH` ayarı ile her iki tür desteklenir |
-| Bağlantı ve pin planı | Claude belirler (aşağıda) |
-| Musluk/kaçak suyunun gideceği yer | Henüz karar yok → cihaz ayarı: `tank` / `container` / `unknown` |
-| Depo seviyesi | **İki senaryo birlikte hazırlanır**, ikisi de baştan çalışır: A = tahmin (load cell yok), B = load cell ile ölçüm. Cihaz ayarı `tank_level_source`: `estimate` / `load_cell`. Kesinleşince iptal olan yorum satırına alınır |
-| Firmware | Claude günceller |
-| Kullanılamayan özellikler (ıslaklık sensörü, vana) | **Silinmez, yorum satırına alınır.** Veritabanı kolonları ve tabloları silinmez. Nihai karar Faz 8'de |
-| Donanım gerektirmeyen özellikler | Korunur (kullanıcı, çoklu cihaz, e-posta, raporlar, gece akışı) |
-| Kaçak miktarı doğruluk hedefi | Henüz yok; ölçülen doğruluk raporlanacak |
+| Pump control | ON/OFF at a fixed 24 V. No speed control (2-wire pump) |
+| Pump switch | **Relay module** (2026-12-22; the first idea was a MOSFET). 5 V coil, COM/NO contacts, flyback diode. The trigger level is set with `PUMP_RELAY` in the firmware |
+| Tap and leak water | **Separate container** (2026-12-23). Only the return line goes back to the tank |
+| Tank level | **Load cell** (2026-12-23). The estimate stays as the fallback when the load cell cannot be read |
+| Features without hardware (wetness sensor, valve) | **Not deleted, kept as comments.** Database columns and tables stay. Final decision in phase 8 |
+| Features that need no hardware | Kept (users, several devices, e-mail, reports, night flow) |
+| Accuracy target for the leak amount | None yet; the measured accuracy will be reported |
 
-### Pin planı
+### Pins
 
-| Görev | GPIO | Not |
+| Function | GPIO | Note |
 |---|---|---|
-| Akış-1 (musluk) | 27 | Kesme girişi; 5 V sinyal ise 10k/20k bölücü |
-| Akış-2 (dönüş) | 26 | Kesme girişi; aynı not |
-| Basınç | 34 | ADC1 (WiFi ile çalışır), 0 dB, bölücüsüz, kıskaç korumalı |
-| Pompa sürücüsü | 25 | Aktif HIGH önerilir: açılış/reset sırasında LOW → pompa kapalı |
-| Load cell HX711 DT (Senaryo B) | 32 | Veri |
-| Load cell HX711 SCK (Senaryo B) | 33 | Saat |
+| Flow 1 (tap) | 27 | Interrupt input, 10k/20k divider |
+| Flow 2 (return) | 26 | Same |
+| Pressure | 34 | ADC1 (works together with WiFi), 0 dB, no divider |
+| Pump relay | 25 | Floating during reset → relay released, pump off |
+| Load cell HX711 DT | 32 | Data |
+| Load cell HX711 SCK | 33 | Clock |
+| Display SDA / SCL | 21 / 22 | I2C, 10k from each line to GND |
 
-### Depo seviyesi senaryoları
+Details and wiring: `docs/WIRING.md`.
 
-| | Senaryo A — Tahmin | Senaryo B — Load cell |
+### How the tank level and the leak are measured
+
+| | Estimate | Load cell |
 |---|---|---|
-| Depodaki su | Başlangıç hacmi − çıkan su (hesap) | Ağırlıktan doğrudan ölçülür (1 g ≈ 1 mL) |
-| Susuz çalışma koruması | Basınç + iki akış ~0 ve tahmini seviye | Yukarıdakiler + gerçek seviye |
-| Kaçak ölçümü (su kaplara gidiyorsa) | Sadece basınç/akış hesabı | Ek olarak doğrudan: dönüş hattı depoya döndüğü için depodaki azalma hızı = musluk + kaçak → `q_kaçak = azalma hızı − q_musluk` |
-| Su depoya dönüyorsa | Seviye sabit, sorun yok | Seviye sabit kalır; ağırlık kaçak bilgisi vermez, sadece seviye gösterir |
-| Dikkat | Hesap hatası zamanla birikir | Pompa titreşimi ve su çalkantısı (ortalama gerekir), hortumların damacanaya bindirdiği kuvvet, dara ve bilinen ağırlıkla kalibrasyon |
+| Water in the tank | Start volume − water that left (calculated) | Measured by weight (1 g ≈ 1 mL) |
+| Dry-run protection | Pressure and both flows ~0, and the estimated level | The same, with the real level |
+| Leak | Only from pressure and flows | Also directly: `q_leak = tank drop rate − q_tap` |
+| Watch out for | Errors add up over time | Pump vibration, moving water, hoses pulling on the tank, calibration |
 
-Not: Senaryo B'nin en büyük faydası, musluk/kaçak suyu **ayrı kaplara** gittiğinde ortaya çıkar.
+The load cell can measure the leak only because tap and leak water go to a **separate container**. If the
+water ran back into the tank, its weight would not change.
 
-### Kaçak tahmini fikri
+## 3. Phases
 
-```
-Q_kaçak ≈ Q_beklenen − q_musluk − q_dönüş
-```
-
-- A kademesi: `Q_beklenen` sabit taban (musluk kapalıyken tespit).
-- B kademesi: `Q_beklenen = f(basınç)`, kaçak musluğu kapalıyken
-  `q_musluk + q_dönüş` ölçülerek düzenekten öğrenilir (datasheet eğrisi başlangıç).
-
-## 3. Fazlar
-
-| Faz | İçerik | Donanım gerekli mi? |
+| Phase | Content | State |
 |---|---|---|
-| 0 ✅ | Ortam, Docker, 36/36 test, healthcheck düzeltmesi | Hayır |
-| 1 | Veri modeli + veri silmeyen migration | Hayır |
-| 2 | Cihaz API'si ve veri işleme (iki akış, pompa durumu) | Hayır |
-| 3 | Pompa kontrolü ve güvenlik özellikleri | Hayır |
-| 4 | Fiziksel simülatör + firmware + bağlantı şeması | Firmware testi için evet |
-| 5 | Kalibrasyon | Evet |
-| 6 | Kaçak algoritması (ayrı onay) | Kalibrasyon verisi |
-| 7 | Rapor/dashboard API'leri + frontend ekibine sözleşme | Hayır |
-| 8 | Uçtan uca test, yorum satırlarına nihai karar, dokümantasyon | Evet |
+| 0 | Environment, Docker, tests, healthcheck fix | Done |
+| 1 | Data model and a migration that keeps all data | Done |
+| 2 | Device API and data processing (two flows, pump state) | Done |
+| 3 | Pump control and safety | Done |
+| 4 | Physical simulator, firmware, wiring | Done; firmware not run on the real board yet |
+| 5 | Calibration on the real rig | **Open** |
+| 6 | Leak estimate | Done in simulation; real check open |
+| 7 | Reports and website | Open |
+| 8 | End-to-end test, final decision on commented code | Open |
 
-### Faz 1 — Veri modeli ve migration
+### Phase 1 — Data model and migration
 
-- `Reading` tablosuna yeni kolonlar: `return_flow_lpm`, `return_volume_l`, `pump_state`,
-  ileride doldurulacak `leak_flow_est_lpm` ve `leak_volume_est_l` (boş olabilir).
-- **Uygulamada:** musluk akışı için ayrı `tap_flow_lpm` kolonu açılmadı; mevcut `flow_rate`
-  kolonu musluk akışı, `volume_liters` musluk hacmi olarak kullanılıyor (frontend uyumluluğu).
-  API okumalarda ikisini de (`flow_rate` ve `tap_flow_lpm`) aynı değerle döndürüyor;
-  cihaz `tap_flow_lpm` / `tap_volume_l` ya da eski adları gönderebilir.
-- `leak_sensor` kolonu veritabanında kalır. Modelde kullanılmaz olarak işaretlenir
-  ama silinmez: kolon `NOT NULL` olduğu için modelden tamamen kaldırılırsa
-  MySQL'e kayıt eklenemez.
-- `Device` tablosuna: `pump_state`, `auto_pump_stop`, `water_destination`,
-  `tank_capacity_l` (10), `tank_level_source` (`estimate` / `load_cell`), kuru çalışma eşikleri.
-- `Reading` tablosuna ayrıca: `tank_weight_g` (Senaryo B, boş olabilir) ve
-  `tank_volume_l` (ölçülen veya tahmini depo hacmi).
-- Yeni `pump_commands` tablosu (ON/OFF). `valve_commands` tablosu dokunulmadan kalır.
-- `migrations/001_hardware_integration.sql`: sadece `ADD COLUMN` / `CREATE TABLE`,
-  `DROP` yok. Önce veritabanının kopyası üzerinde denenir. `schema.sql` yeni kurulumlar için güncellenir.
-- Testler güncellenir.
+- New `Reading` columns: `return_flow_lpm`, `return_volume_l`, `pump_state`, `tank_weight_g`, `tank_volume_l`,
+  `leak_flow_est_lpm`, `leak_volume_est_l`.
+- There is no separate `tap_flow_lpm` column: the existing `flow_rate` holds the tap flow and `volume_liters`
+  the tap volume, so the website keeps working. The API returns both names, and the board may send either.
+- The `leak_sensor` column stays because it is `NOT NULL`: without it in the model MySQL would refuse new rows.
+- New `Device` columns for the pump and the tank, and a new `pump_commands` table. `valve_commands` stays untouched.
+- `migrations/001_hardware_integration.sql` only adds columns and tables, it drops nothing.
 
-### Faz 2 — Cihaz API'si ve veri işleme
+### Phase 2 — Device API and data processing
 
-- Yeni payload: `tap_flow_lpm`, `return_flow_lpm`, `pressure`, `tap_volume_l`,
-  `return_volume_l`, `pump_state`, `tank_weight_g` (isteğe bağlı, Senaryo B), `rssi`, `firmware`.
-- Tüketim sadece musluk akışından hesaplanır; dönüş hattı tüketim sayılmaz.
-- `leak_sensor` doğrulaması ve `WATER_DETECTED` kuralı yorum satırına alınır.
-- Mevcut kurallar yeniden yazılmaz. Sadece musluk akışıyla beslenir; düzeneğe
-  uymayanlar (ör. 1 bar alt basınç) kalibrasyona kadar ayardan kapalı başlar.
+- New payload: `tap_flow_lpm`, `return_flow_lpm`, `pressure`, `tap_volume_l`, `return_volume_l`, `pump_state`,
+  `tank_weight_g`, `rssi`, `firmware`.
+- Consumption is calculated from the tap flow only; the return line is not consumption.
+- The `leak_sensor` check and the `WATER_DETECTED` rule became comments.
 
-### Faz 3 — Pompa kontrolü
+### Phase 3 — Pump control
 
-- `services/pump.py`: ON/OFF kuyruğu, teslim, onay (`valve.py` yorum satırına alınır).
-- `POST /api/devices/<id>/pump`, `GET /api/devices/<id>/pump-commands`.
-  Okuma yanıtındaki komut pompa komutu olur.
-- Otomatik durdurma: kritik bulguda pompa durur; yeniden başlatma elle yapılır.
-- Çalışma doğrulaması: AÇ sonrası basınç yükselmezse / KAPA sonrası düşmezse alarm.
-- Kuru çalışma / tıkanma koruması: pompa açık, basınç ve iki akış N saniye ~0 → durdur + alarm.
-- `water_destination = container` ise kalan su tahmini ve düşük seviyede durdurma.
-- Çalışma süresi ve enerji (22 W) kaydı.
-- Yukarıdakiler aynen kalır. **Senaryo B eki** (`tank_level_source = load_cell`):
-  - Depo seviyesi tahmin yerine ağırlıktan okunur; düşük seviyede pompa durur.
-  - Load cell verisi yoksa veya bozuksa otomatik olarak Senaryo A'ya (tahmin) dönülür ve uyarı verilir.
-  - İki kaynak birlikte varsa birbirini kontrol eder (tahmin ile ölçüm çok ayrışırsa uyarı).
+- `services/pump.py`: ON/OFF queue, delivery, acknowledgement.
+- A critical finding stops the pump; it is started again by hand only.
+- Alerts when the pressure does not rise after ON or does not fall after OFF.
+- Dry-run protection: pump on, pressure and both flows ~0 for some seconds → stop and alert.
+- The pump stops at a low tank level. A load cell that cannot be read falls back to the estimate with a warning.
+- Pump runtime and energy (22 W).
 
-### Faz 4 — Simülatör, firmware ve bağlantı şeması
+### Phase 4 — Simulator, firmware and wiring
 
-- `tools/simulate_esp32.py`: datasheet pompa eğrisi, dönüş hattı, iki musluk ve
-  10 L düz damacana ile fiziksel model; isteğe bağlı sahte load cell
-  (`--load-cell`). Senaryolar: normal, musluk kullanımı, kaçak,
-  musluk + kaçak, kuru çalışma, pompa arızası, load cell arızası.
-- Firmware: iki kesme girişi, basınç için 0 dB + çoklu örnek ortalaması + sıfır
-  kalibrasyonu, pompa çıkışı (`PUMP_ACTIVE_HIGH`), yerel güvenlik (sunucuya
-  ulaşılamazken kuru çalışmada pompayı durdurma), yeni payload ve komutlar.
-  Load cell `HAS_LOAD_CELL` ayarıyla açılır/kapanır (HX711, çoklu örnek ortalaması, dara).
-- `docs/WIRING.md`: pin tablosu, MOSFET/diyot/besleme, akış sinyali bölücüsü, basınç koruması.
+- `tools/simulate_esp32.py`: physical model with the datasheet pump curve, return line, both taps, tank and load
+  cell. Scenarios: normal, tap use, leak, leak with tap, dry run, pump fault, load cell fault.
+- Firmware: two interrupt inputs, averaged pressure with zero calibration, pump relay, local dry-run protection
+  without the server, load cell, display, https server, network in its own task. Not flashed to the board yet.
+- Finding in simulation: opening the tap lowers the pressure by about 40 % (0.25 → 0.15 bar), the leak tap by about
+  20 %. The old `PRESSURE_DROP` rule stopped the pump on normal tap use and missed the leak. **Solved in phase 6.**
 
-**Faz 4 bulgusu (simülasyon):** musluk açılınca basınç ~%40 düşüyor (0.25 → 0.15 bar),
-kaçak musluğu ise ~%20. Değiştirilmemiş `PRESSURE_DROP` kuralı (%30, kritik) normal musluk
-kullanımını kaçak sanıp pompayı durduruyor ve kaçağı hiç görmüyor. Kural Faz 6'da ele
-alınacak. O zamana kadar geçici çözüm: `pressure_drop_percent = 60`. Testlerde iki
-`xfail(strict=True)` ile kayıtlı (`tests/test_simulator.py`).
+### Phase 5 — Calibration on the real rig
 
-### Faz 5 — Kalibrasyon (gerçek düzenek)
+- Pressure zero point (pump off).
+- Pulses per litre of both flow sensors, with a measuring cup.
+- Load cell: tare with the empty tank, then a known weight. Check the noise while the pump runs.
+- Pump curve with `tools/calibrate_leak.py`.
 
-- Basınç sıfır noktası (pompa kapalı).
-- YF-S201 darbe/litre: ölçekli kapla iki sensör ayrı ayrı.
-- Pompa eğrisi: her şey kapalı + normal musluk farklı açıklıklarda, kaçak kapalı →
-  `(basınç, q_musluk + q_dönüş)` noktaları.
-- Kayıt aracı ve `pump_curve_points` verisi.
-- Senaryo B: load cell darası (boş damacana) ve bilinen ağırlıkla kalibrasyon;
-  pompa çalışırken titreşim/çalkantı gürültüsünün ölçülmesi.
+### Phase 6 — Leak estimate (approved 2026-12-23)
 
-### Faz 6 — Kaçak algoritması (ayrı onay ile)
+- `leak = f(pressure) − tap − return`. f is measured on the rig with the leak tap closed.
+- `leak = tank drop rate − tap` from the load cell.
+- The load cell gives the amount, the pump curve reacts faster; for an early stop both must agree.
+- A fixed baseline was not used: it would treat a leak that was always there as normal.
+- Simulation results: `tests/test_leak_estimate.py`.
+- Open: real calibration, and a check with leak water collected in a measuring cup.
 
-- A kademesi (sabit taban) ve B kademesi (`f(basınç)`).
-- Senaryo B + su kaplara gidiyorsa C kademesi: depodaki azalma hızından doğrudan
-  kaçak (`q_kaçak = azalma hızı − q_musluk`); A/B kademelerini doğrulamak için de kullanılır.
-- Ölü bant, hareketli ortalama, musluk açılıp kapanırken geçici durum filtresi.
-- Kaçak debisi ve hacmi tahmini.
-- Doğrulama: kaçak suyu ölçekli kaba alınıp tahminle karşılaştırılır;
-  etiketli senaryo testi.
+### Phase 7 — Reports and website
 
-### Faz 7 — Raporlar ve frontend sözleşmesi
+- Show the leak amount, return flow, pump runtime and energy on the website.
+- API changes for the website team: `docs/API_CHANGES.md`.
 
-- Musluk/dönüş ayrı serileri, kaçak tahmini serisi, pompa çalışma süresi/enerji,
-  depo seviyesi (ölçülen veya tahmini, hangisi olduğu belirtilerek).
-- `FRONTEND_GUIDE.md` ve `README.md` güncellemesi; değişen API'ler frontend ekibine bildirilir.
+### Phase 8 — Closing
 
-### Faz 8 — Kapanış
+- End-to-end test with the real rig, full run with Docker, all tests.
+- Final decision on commented code and unused columns (with approval).
 
-- Gerçek düzenekle uçtan uca test, Docker ile tam çalıştırma, bütün testler.
-- Yorum satırındaki kodlar ve kullanılmayan kolonlar için nihai karar (onay ile).
-- Depo senaryosu kesinleşince iptal olan (A veya B) yorum satırına alınır.
+## 4. Open points
 
-## 4. Açık konular
-
-- Pompa sürücüsünün türü (sadece `PUMP_ACTIVE_HIGH` ayarını etkiler).
-- Musluk ve kaçak suyunun nereye gideceği.
-- Kaçak miktarı doğruluk hedefi.
-- YF-S201 sinyal çıkış seviyesinin ölçülmesi (5 V ise bölücü gerekir).
-- Load cell kullanılıp kullanılmayacağı (Senaryo A/B); kullanılırsa modeli, kapasitesi ve yükselteç kartı.
-- Damacananın boş ağırlığı ve pompanın damacanaya göre konumu (emiş hortumu).
+- Model and trigger level of the relay module.
+- Voltages of the flow sensors and the display before the ESP32 is connected.
+- Accuracy target for the leak amount.
+- Weight of the empty tank and the position of the pump relative to the tank (suction hose).

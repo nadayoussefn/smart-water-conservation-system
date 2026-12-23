@@ -5,3 +5,5 @@ __pycache__/
 .env
 .pytest_cache/
 *.db
+esp32/**/secrets.h
+*.local.txt

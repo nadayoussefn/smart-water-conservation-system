@@ -197,7 +197,7 @@ def main(argv=None):
                    choices=["normal", "tap_use", "leak", "leak_with_tap", "dry_run", "pump_fail",
                             "load_cell_fault"])
     p.add_argument("--destination", choices=["tank", "container"], default=None,
-                   help="where tap/leak water goes (default: container for dry_run, otherwise tank)")
+                   help="where tap/leak water goes (default: container, like the real rig)")
     p.add_argument("--tank", type=float, default=None, help="litres in the tank at start (default 10; 2 for dry_run)")
     p.add_argument("--load-cell", action="store_true", help="also send tank_weight_g")
     p.add_argument("--interval", type=float, default=2.0, help="seconds between readings (real time)")
@@ -208,7 +208,7 @@ def main(argv=None):
         p.error("--key is required unless --offline is used")
     if a.scenario == "load_cell_fault":
         a.load_cell = True
-    destination = a.destination or ("container" if a.scenario == "dry_run" else "tank")
+    destination = a.destination or "container"
     tank = a.tank if a.tank is not None else (2.0 if a.scenario == "dry_run" else TANK_CAPACITY_L)
     rig = Rig(destination=destination, tank_l=tank, load_cell=a.load_cell, seed=a.seed)
 

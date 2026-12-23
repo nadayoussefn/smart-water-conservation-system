@@ -1,192 +1,231 @@
-# Bağlantı şeması ve kurulum — test düzeneği (firmware 2.x)
+# Wiring and setup — test rig (firmware 2.x)
 
-Yazılım: `esp32/smart_water_node/smart_water_node.ino`
-Simülatör (donanımsız deneme): `tools/simulate_esp32.py`
+Firmware: `esp32/smart_water_node/smart_water_node.ino`
+Simulator (without hardware): `tools/simulate_esp32.py`
+Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 
-> **Kesin olmayan bilgiler** ⚠ ile işaretli. Bunlar parça elinize geçince ölçülerek
-> doğrulanmalı; yazılımda ilgili ayar hazır.
+> **⚠ marks what is not certain yet.** Measure it on the real part; the firmware already has a setting for it.
 
-## 1. Su hattı
+## 1. Water line
 
 ```
- 10 L düz damacana ──► AW500S pompa ──► basınç sensörü ──┬──► akış sensörü 1 ──► MUSLUK
-        ▲                                                │
-        │                                                ├──► KAÇAK MUSLUĞU (sensörsüz)
-        │                                                │
-        └──────────── akış sensörü 2 (dönüş, hep açık) ◄─┘
+ 10 L tank ──► AW500S pump ──► pressure sensor ──┬──► flow sensor 1 ──► TAP ──► container
+     ▲                                           │
+     │                                           ├──► LEAK TAP (no sensor) ──► container
+     │                                           │
+     └──────── flow sensor 2 (return, always open) ◄─┘
 ```
 
-- Basınç sensörü pompa çıkışına, ilk ayrımdan **önce** takılır.
-- Akış sensörlerindeki ok, suyun aktığı yönü göstermeli.
-- Dönüş hattı her zaman açık kalır; pompa kapalı bir hatta basmaz (pompayı korur).
-- Musluk ve kaçak suyunun nereye gittiği henüz belli değil. Sunucu ayarı `water_destination`:
-  `tank` (damacanaya geri döner), `container` (ayrı kaba gider) veya `unknown`.
+- The pressure sensor sits at the pump outlet, **before** the first branch.
+- The arrow on each flow sensor must point in the direction of the water.
+- The return line is always open, so the pump never works against a closed line.
+- **Tap and leak water go to a separate container** (decided 2026-12-23); only the return line goes back to the tank.
+  The container should hold at least 10 L and **must not touch the scale**. Server setting
+  `water_destination = container`; `tools/register_device.py` sets it together with `tank_level_source = load_cell`.
+- The tank empties quickly: in about 2 minutes with the tap fully open. Below 1.5 L the pump stops by itself; pour the
+  water from the container back into the tank and go on.
 
-## 2. Elektrik bağlantıları
+## 2. Electrical connections
 
-| Parça | Parça ucu | Bağlandığı yer | Not |
+| Part | Terminal | Connected to | Note |
 |---|---|---|---|
-| ESP32 | 5V / VIN, GND | 5 V besleme | USB veya 24→5 V düşürücü |
-| Akış sensörü 1 (musluk) | kırmızı / siyah / sarı | 5 V / GND / **GPIO27** | sinyal **seviye dönüştürücüden** geçer, bkz. 2.1 |
-| Akış sensörü 2 (dönüş) | kırmızı / siyah / sarı | 5 V / GND / **GPIO26** | sinyal **seviye dönüştürücüden** geçer, bkz. 2.1 |
-| Basınç sensörü | kırmızı / siyah / sarı | 5 V / GND / **GPIO34** | 10 kΩ seri direnç ile, bkz. 2.2 |
-| Pompa sürücüsü (MOSFET modülü) | IN (SIG) / GND | **GPIO25** / GND | IN ile GND arasına **10 kΩ**, bkz. 2.3 |
-| Pompa | + / − | sürücünün çıkışı ve 24 V | arasına flyback diyot |
-| HX711 (isteğe bağlı) | VCC / GND / DT / SCK | 3.3 V / GND / **GPIO32** / **GPIO33** | yalnızca Senaryo B |
-| Load cell (isteğe bağlı) | E+ E− A+ A− | HX711 | kablo renkleri modele göre değişir ⚠ |
+| ESP32 | 5V / VIN, GND | 5 V supply | USB or 24→5 V converter, never both at once |
+| Flow sensor 1 (tap) | red / black / yellow | 5 V / GND / **GPIO27** | signal goes **through a divider**, see 2.1 |
+| Flow sensor 2 (return) | red / black / yellow | 5 V / GND / **GPIO26** | signal goes **through a divider**, see 2.1 |
+| Pressure sensor | red / black / yellow | 5 V / **ESP32 GND** / **GPIO34** | with a 10 kΩ series resistor, see 2.2 |
+| Relay module (5 V coil) | VCC / GND / IN | 5 V / GND / **GPIO25** | no resistor on IN, see 2.3 |
+| Pump | + / − | relay **NO** terminal / GND star point | flyback diode across the pump |
+| LCD 20x4 I2C | GND / VCC / SDA / SCL | GND / 5 V / **GPIO21** / **GPIO22** | 10 kΩ from SDA and SCL to GND, see 2.7 |
+| HX711 | VCC / GND / DT / SCK | 3.3 V / GND / **GPIO32** / **GPIO33** | |
+| Load cell (20 kg) | E+ E− A+ A− | HX711 | wire colours depend on the model ⚠ |
 
-**Tüm GND'ler ortak olmalı** (24 V güç kaynağının eksisi, 5 V beslemenin eksisi, ESP32 GND).
-Ama nasıl birleştirildikleri önemli, bkz. 2.6 (yıldız bağlantı).
+**All grounds are connected** (minus of the 24 V supply, minus of the 5 V supply, ESP32 GND), but how they are
+connected matters, see 2.5 (star point).
 
-Kart varsayımı: klasik **ESP32 (ESP32-WROOM-32 / DevKit, 30 veya 38 pin)**. Kullanılan
-pinlerin hepsi iki kart türünde de var. ESP32-S3, ESP32-C3 gibi başka bir kart kullanılırsa
-pin planı yeniden yapılmalı (C3'te GPIO25 ve sonrası yok).
+Board: **38-pin classic ESP32 with an ESP-32U module** (checked on a photo, 2026-12-22). The pin plan fits this board.
+- **The module has no antenna.** It needs an external 2.4 GHz antenna with an IPEX / U.FL plug.
+- USB pointing down, left row from the top: 3V3, EN, VP, VN, **34**, 35, **32**, **33**, **25**, **26**, **27**, 14, 12, **GND**, 13, D2, D3, CMD, **5V**.
+- Right row: **GND**, 23, **22**, TX, RX, **21**, **GND**, 19, 18, 5, 17, 16, 4, 0, 2, 15, D1, D0, CLK.
+- The pin next to 5V is **CMD** (GPIO11, connected to the flash memory). Its print looks like GND. If it is connected
+  to GND, the board does not start.
 
-### Pinler neden bunlar? (kontrol: 2026-12-19)
+### Why these pins?
 
-| Pin | Görev | Kontrol |
+| Pin | Function | Check |
 |---|---|---|
-| GPIO27 | akış 1 | Açılışı etkilemez, iç pull-up var, kesme (interrupt) destekler ✓ |
-| GPIO26 | akış 2 | Aynı ✓ |
-| GPIO34 | basınç | ADC1: WiFi açıkken de okunur (ADC2 okunamaz). Sadece giriş, iç pull-up yok; analog için sorun değil ✓ |
-| GPIO25 | pompa | Açılışı etkilemez; açılışta açılış sinyali (PWM) de vermez. Ancak reset ile `setup()` arasında ~0,3–1 s **boşta (floating)** kalır, bu yüzden 10 kΩ GND direnci şart (2.3) ⚠ |
-| GPIO32 / 33 | HX711 | Kartta 32 kHz kristal yoksa normal pin (DevKit'lerde yok). Açılışta boşta kalan SCK HX711'i sadece uyutur, zararsız ✓ |
+| GPIO27 | flow 1 | Does not affect booting, has a pull-up, supports interrupts ✓ |
+| GPIO26 | flow 2 | Same ✓ |
+| GPIO34 | pressure | ADC1 can be read while WiFi is on (ADC2 cannot). Input only, no pull-up; fine for analog ✓ |
+| GPIO25 | pump | Does not affect booting. It **floats** for about 0.3–1 s between reset and `setup()`; the relay module stays released then, so no resistor is needed (2.3) ✓ |
+| GPIO21 / 22 | LCD (I2C SDA / SCL) | Default I2C pins, do not affect booting ✓ |
+| GPIO32 / 33 | HX711 | Normal pins unless the board has a 32 kHz crystal (DevKits do not). A floating SCK only puts the HX711 to sleep ✓ |
 
-Kullanılmayan, kaçınılması gerekenler:
-- **0, 2, 5, 12, 15:** açılış modunu belirler. 12 açılışta HIGH olursa kart açılmaz.
-- **6–11:** flaş belleğe bağlı.
-- **1, 3:** USB seri port.
-- **36, 39:** WiFi ile parazit bilinen girişler.
+Pins to avoid:
+- **0, 2, 5, 12, 15:** select the boot mode. The board does not start if 12 is HIGH at power-on.
+- **6–11:** connected to the flash memory.
+- **1, 3:** USB serial port.
+- **36, 39:** inputs with known WiFi interference.
 
-İleride kullanmak için boş, güvenli pinler: 4, 13, 14, 16, 17, 18, 19, 21, 22, 23 (dijital)
-ve 35 (sadece giriş, ADC1).
+Free, safe pins for later: 4, 13, 14, 16, 17, 18, 19, 23 (digital) and 35 (input only, ADC1).
 
-### 2.1 Akış sensörü sinyali — sarı kablo ESP32'ye doğrudan bağlanmaz!
-YF-S201'in çalışma gerilimi 5–18 V (en az 4,5 V). Datasheet'e göre 5 V beslemede sinyal
-**HIGH seviyesi 4,5–4,7 V'un üstünde**, LOW seviyesi 0,5 V'un altında. ESP32 pinleri en fazla
-3,3 V'a (mutlak sınır 3,6 V) dayanır, yani sinyalin gerilimi düşürülmeli.
+### 2.1 Flow sensor signal — never connect the yellow wire directly to the ESP32!
+The YF-S201 works with 5–18 V (at least 4.5 V). According to the datasheet its signal is **above 4.5–4.7 V when HIGH**
+at a 5 V supply, and below 0.5 V when LOW. ESP32 pins take 3.3 V (absolute limit 3.6 V), so the voltage must be reduced.
 
-**Önerilen: 4 kanallı BSS138 seviye dönüştürücü modülü** (tek modül iki sensöre yeter):
-- `HV` → 5 V, `LV` → 3.3 V, iki `GND` → GND.
-- Sarı kablo (akış 1) → `HV1`, `LV1` → GPIO27.
-- Sarı kablo (akış 2) → `HV2`, `LV2` → GPIO26.
+**Method used: resistor divider.** Three 10 kΩ resistors (¼ W) per sensor:
 
-Sensörün çıkış yapısı (içinde pull-up dirençli mi, doğrudan sürmeli mi) datasheet'te
-yazmıyor. Seviye dönüştürücü iki durumda da doğru çalışır.
+```
+yellow ──[10 kΩ]──┬── GPIO27 (flow 1) / GPIO26 (flow 2)
+                  └──[10 kΩ]──[10 kΩ]── GND
+```
 
-**Parçasız alternatif: gerilim bölücü** (sarı uç → 10 kΩ → GPIO; GPIO → 20 kΩ → GND):
-- Sensör çıkışı doğrudan sürmeliyse pinde ~3,3 V olur ✓.
-- Sensörün içinde ~10 kΩ pull-up varsa pindeki HIGH ~2,5–2,6 V'a iner. ESP32'nin
-  "HIGH" sayma eşiği ~2,5 V olduğundan bu sınırda kalır ve darbe kaçırılabilir ⚠.
-- Bölücü kullanılırsa kontrol edin: turbini elle yavaşça çevirirken GPIO ile GND arası
-  multimetrede **2,8–3,3 V (HIGH)** ve **0,5 V altı (LOW)** arasında gidip gelmeli.
+Breadboard map: `docs/baglanti_rehberi.html`, section "Direnç haritası".
 
-Yazılım iki bağlantıyla da çalışır (`INPUT_PULLUP` + düşen kenar sayımı). Sinyal kablolarını
-pompa ve 24 V kablolarından uzak ve kısa tutun.
+The datasheet does not say which pull-up resistor is inside the sensor. Calculated HIGH level (5 V supply; ESP32
+limits: HIGH ≥ 2.475 V, never above 3.6 V):
 
-### 2.2 Basınç sensörü
-- Sensör 0.5–4.5 V aralığında, 0–1.2 MPa (0–12 bar) ölçüyor. Bu pompa en fazla ~0.5 bar
-  bastığı için çıkış ~**0.67 V'u geçmez**.
-- Bu yüzden gerilim bölücü yok. ESP32 en hassas aralıkta (0 dB, ~0–0.95 V) okuyor; çözünürlük
-  böylece ~4 kat daha iyi.
-- **Koruma:** sensör ucu → **10 kΩ seri direnç** → GPIO34; GPIO34 ile GND arasına **100 nF**
-  kondansatör. Bir arızada sensör 5 V'a yakın verse bile direnç akımı sınırlar.
-  İsterseniz GPIO34'ten 3.3 V'a Schottky diyot (BAT85 gibi) ekleyin.
-- Bölücü kullanmak isterseniz (ör. 10 k / 20 k) yazılımda `PRESSURE_DIVIDER_RATIO = 1.5`
-  yapın ve `ADC_0db` yerine `ADC_11db` kullanın.
-- Açılışta pompa kapalıyken sensörün sıfır gerilimi ölçülür (0.40–0.60 V arasında değilse 0.5 V varsayılır).
-- **0 dB'de ESP32'nin doğru ölçtüğü aralık ~0,10–0,95 V** (Espressif). Sinyal 0,5–0,67 V
-  olduğu için ortada kalıyor ✓. Basınç ~1,3 barı geçerse (daha güçlü bir pompa) okuma
-  tavana vurur; o durumda bölücü + `ADC_11db` kullanılmalı.
-- **Besleme gerilimi:** bu tip sensörlerin çıkışı çoğunlukla besleme gerilimiyle orantılıdır ⚠.
-  ESP32 kartının USB'den beslenen 5V/VIN pini diyot yüzünden ~4,7 V verebilir; bu, ölçümde
-  ~%6 hata demek. Sensörü düzgün bir 5 V'tan (24→5 V düşürücü) besleyin ya da Faz 5
-  kalibrasyonunu sensörün son bağlantısıyla yapın.
-- **Kablo koparsa** pin boşta kalır ve okuma rastgele olur. Pompa çalışırken basınç 0 görünür.
-  Akışlar devam ettiği için bu susuz çalışma sayılmaz ve pompa durmaz; sunucuda sensör arızası
-  tespiti henüz yok (Faz 6/8'de ele alınabilir).
+| Pull-up inside the sensor | 10k / 20k, ESP32 not connected | 10k / 20k, ESP32 connected | 4.7k / 20k, ESP32 connected |
+|---|---|---|---|
+| none (driven directly) | 3.33 V | 3.33 V | 3.99 V ✗ |
+| 5 kΩ | 2.86 V | 2.93 V | 3.36 V |
+| 10 kΩ | 2.50 V | 2.65 V | 2.95 V |
+| 20 kΩ | 2.00 V | 2.27 V ✗ | 2.45 V ✗ |
 
-### 2.3 Pompa sürücüsü ⚠ (parça henüz kesin değil)
-Önerilen: **optokuplörlü çift MOSFET modülü** (AOD4184 / D4184), en az 24 V ve 2 A.
-- `24 V +` → pompa `+`. Pompa `−` → modülün `OUT−` (veya `DRAIN`) ucu. Modülün güç girişine
-  `24 V +` ve `24 V −`.
-- **Flyback diyot** pompanın iki ucu arasına, ters yönde: katot (çizgili taraf) `+`'ya.
-  Örnek: 1N5819 / SS34. Modülde diyot varsa ek diyot gerekmez.
-- Modül girişi: `IN/SIG` → GPIO25, `GND` → ESP32 GND.
-- Yazılım: `PUMP_ACTIVE_HIGH = true` (HIGH = pompa açık). Modülünüz tersine çalışıyorsa
-  `false` yapın.
-- `setup()` başlar başlamaz pin "kapalı" konuma alınır (`PUMP_ON_AT_BOOT = false`). Ama
-  reset ile `setup()` arasında (~0,3–1 s) GPIO25 boşta kalır. Opto'suz MOSFET modüllerinde boşta
-  kalan kapı (gate) pompayı yarım açabilir. Bu yüzden **IN ile GND arasına 10 kΩ direnç
-  şart.** Modülde zaten varsa da ek direnç zarar vermez.
-- `PUMP_ACTIVE_HIGH = false` (ters çalışan modül) seçilirse direnç GND'ye değil 3.3 V'a
-  bağlanmalı.
-- Modül alırken girişin **3.3 V ile tetiklenebildiğine** bakın (ör. "3–20 V trigger"). AOD4184'ün
-  açılma eşiği ~1,9 V; 3.3 V ile 1 A için yeterli.
+- Worst case (5.1 V, 5 % resistors): the pin sees 3.48 V, below the limit ✓.
+- Worst case LOW is 0.72 V (limit 0.825 V) ✓.
+- **Before connecting the ESP32**, measure the middle point: connect it if HIGH is **2.6–3.5 V**. Below 2.6 V, replace
+  the upper 10 kΩ with **4.7 kΩ** and measure again. Never use 4.7 kΩ without measuring: if the output is driven
+  directly, the pin would get about 4 V.
+- Do not use small values such as 1 kΩ / 2 kΩ; with the resistor inside the sensor, HIGH can fall below 1 V.
+- A 4-channel BSS138 level shifter also works and does not depend on the sensor's resistor.
 
-### 2.4 Güç
-- Pompa: 24 V, 920 mA (datasheet). Güç kaynağı en az **24 V 2 A** olmalı (kalkış akımı için pay).
-- ESP32 ve sensörler: 5 V. USB ya da 24→5 V düşürücü (LM2596 / MP1584 gibi, en az 1 A).
-- Sensörlerin 5 V'u ile ESP32'nin 5 V'u aynı kaynaktan gelebilir.
-- Pompa kalkarken 24 V hattı anlık düşebilir. Sürücünün yanına 24 V'a **470 µF** kondansatör
-  koyun. 5 V düşerse ESP32 yeniden başlar; açılışta pompa kapalı kalır (güvenli taraf).
+The firmware needs no change (`INPUT_PULLUP`, counting falling edges). Keep the signal wires short and away from the pump
+and the 24 V wires.
 
-### 2.6 Topraklama (GND) — basınç ölçümü için önemli
-Basınç sinyali 0,5 bar için sadece ~0,17 V değişiyor: **1 mV ≈ 0,003 bar.** Pompanın ~1 A'lik
-akımı ESP32'nin GND kablosundan geçerse, kablo direncindeki küçük düşüş bile (0,05 Ω × 1 A =
-50 mV ≈ 0,15 bar) pompa açıkken basıncı yanlış gösterir.
-- Pompanın akım yolu (24 V + → pompa → sürücü → 24 V −) kendi kalın kablolarıyla **doğrudan
-  güç kaynağına** dönmeli.
-- ESP32 GND'si güç kaynağının eksisine **tek bir noktadan** bağlanmalı (yıldız bağlantı).
-- Basınç sensörünün GND kablosu ESP32'nin GND pinine, GPIO34'ün yakınına gelmeli.
-- Optokuplörlü modül, sürücü tarafını ESP32'den ayırdığı için burada da avantajlı.
+### 2.2 Pressure sensor
+- It measures 0–1.2 MPa (0–12 bar) as 0.5–4.5 V. This pump reaches about 0.5 bar at most, so the output stays below
+  about **0.67 V**.
+- That is why there is no divider. The ESP32 reads in its most sensitive range (0 dB, about 0–0.95 V), which gives about
+  4 times better resolution.
+- **Protection:** sensor → **10 kΩ series resistor** → GPIO34, and **100 nF** from GPIO34 to GND. If a fault puts
+  nearly 5 V on the output, the resistor limits the current. A Schottky diode (such as BAT85) from GPIO34 to 3.3 V is
+  an optional extra.
+- With a divider (for example 10k / 20k), set `PRESSURE_DIVIDER_RATIO = 1.5` and use `ADC_11db` instead of `ADC_0db`.
+- The zero voltage is measured at every start with the pump off (0.5 V is used if it is not between 0.40 and 0.60 V).
+- **The ESP32 is accurate between about 0.10 and 0.95 V at 0 dB** (Espressif). The signal of 0.5–0.67 V is in the
+  middle ✓. Above about 1.3 bar (a stronger pump) the reading would hit its limit.
+- **Supply voltage:** the output of such sensors usually depends on their supply voltage ⚠. The 5V/VIN pin of an ESP32
+  board powered by USB can be about 4.7 V because of a diode, which means about 6 % error. Use a proper 5 V supply
+  (the 24→5 V converter), or calibrate with the final wiring.
+- **If the cable breaks**, the pin floats and the reading is random. While water flows this is not a dry run, so the
+  pump does not stop; the server does not detect a broken pressure sensor yet.
 
-### 2.5 Load cell — Senaryo B ⚠ (isteğe bağlı)
-- Dolu damacana ~10.5 kg (10 L su + boş damacana ⚠). Üstüne bir de platform gelir.
-  **20 kg'lık** tek bar load cell uygun olur ⚠.
-- HX711 3.3 V ile beslenir, böylece DT ucunun gerilimi ESP32 ile uyumlu olur.
-- Yazılımda `#define HAS_LOAD_CELL 1` yapın ve "HX711" (Bogdan Necula) kütüphanesini kurun.
+### 2.3 Pump relay (decided 2026-12-22, instead of a MOSFET)
+The pump is only switched on and off, so a relay is enough. A relay cannot control the speed and is not made for
+switching often.
+- **Module:** one channel, **5 V coil** (for example SRD-05VDC), contact rated at least 30 VDC 5 A. Best is a model
+  with an H / L trigger jumper that works with 3.3 V. ⚠ The model is not known yet.
+- **Power side:** 24 V + → **COM**; **NO** → pump `+`; pump `−` → GND star point (thick wire). **NC stays empty**, so the
+  pump stops when the power is lost.
+- **Control side:** VCC → 5 V converter (the coil needs about 80 mA, not from the ESP32 3V3 pin), GND → GND, IN → GPIO25.
+- **Flyback diode** across the pump: the striped end (cathode) at `+` (1N5819 / SS34). The diode on the module only
+  protects the coil.
+- **No pull-up or pull-down on IN.** With IN open the relay stays released, so the pump does not run while the ESP32
+  starts. On a LOW-trigger module a resistor to GND could switch the relay on.
+- **Trigger level:** `PUMP_RELAY = RELAY_HIGH_TRIGGER` or `RELAY_LOW_TRIGGER`. The default is `RELAY_UNKNOWN`: the board
+  does not touch the relay pin and refuses ON. Do not connect IN to GPIO25 before the level is known and set. With the
+  wrong setting the pump runs at power-on, and the local dry-run protection cannot stop it.
+- **Checks without the ESP32:** with IN open its voltage must not be above 3.6 V. Touch IN to 3.3 V and to GND: the relay
+  must switch on with one and off with the other. If it is on with both, 3.3 V cannot switch this module off. On a
+  module with a separate `JD-VCC` pin, remove the jumper, feed VCC from 3V3 and JD-VCC from 5 V.
+- **If the contact sticks**, the software cannot stop the pump; the server only warns with `PUMP_NOT_STOPPED`. Put a hand
+  switch in the 24 V + line.
 
-## 3. İlk çalıştırma ve kalibrasyon
+### 2.4 Power
+- Pump: 24 V, 920 mA (datasheet). The supply should give at least **24 V 2 A** (reserve for starting).
+- ESP32 and sensors: 5 V from USB or a 24→5 V converter (such as LM2596 / MP1584, at least 1 A). Do not connect USB and
+  the converter to the ESP32 at the same time.
+- The 24 V line can drop for a moment when the pump starts. Put a **470 µF** capacitor between 24 V + and − on the COM side
+  of the relay. If the 5 V drops, the ESP32 restarts and the pump stays off (the safe side).
 
-1. Yazılımdaki WiFi bilgilerini, `SERVER` adresini ve `API_KEY` değerini girin. Anahtar
-   `POST /api/devices` isteğinin yanıtında gelir.
-2. Kartı yükleyin ve Serial Monitor'ü 115200 hızında açın. Önce
-   `Pressure zero: 0.5xx V` satırını görmelisiniz.
-3. Pompayı uygulamadan açın (`POST /api/devices/<id>/pump {"action":"ON"}`). Musluklar
-   kapalıyken basınç ~0.2–0.3 bar, dönüş akışı ~5–8 L/dk civarında olmalı (simülatörün tahmini ⚠).
-4. **Akış sensörü kalibrasyonu (Faz 5):** musluktan ölçülü bir kaba tam 1 L doldurun. Serial
-   çıktısından toplam sayımı not edin ve `PULSES_PER_L_1` değerini ona göre düzeltin. Dönüş
-   sensörü (`PULSES_PER_L_2`) için de aynısını yapın.
-5. **Load cell kalibrasyonu (Senaryo B):** Serial Monitor'e komut yazın:
-   - `t`: dara alır. Teraziyi boşken (ya da boş damacana üstündeyken) gönderin.
-   - `c 2000`: üstüne bilinen bir ağırlık (ör. 2000 g) koyup gönderin.
-   - `p`: o anki ağırlığı yazdırır.
+### 2.5 Grounding — important for the pressure reading
+The pressure signal changes by only about 0.17 V for 0.5 bar: **1 mV ≈ 0.003 bar.** If the pump current (about 1 A)
+flows through the ESP32 ground wire, even a small voltage drop (0.05 Ω × 1 A = 50 mV ≈ 0.15 bar) falsifies the pressure
+while the pump runs.
+- The pump current (24 V + → relay → pump → 24 V −) returns **directly to the supply** through its own thick wires.
+- The ESP32 ground goes to the minus of the supply at **one single point** (star point).
+- The minus rail of the breadboard goes to the **OUT− of the 5 V converter**, not to the ESP32 GND pin. The relay coil
+  (about 80 mA), the display and the flow sensors use this rail, so their current does not flow through the ESP32 board.
+- On long breadboards the + and − rails can be interrupted in the middle; join both halves with a wire.
+- The ground of the pressure sensor and the 100 nF use an ESP32 GND pin **of their own** (right row, below 21). The relay
+  and the display do not share it.
 
-   Değerler kartın kalıcı belleğinde saklanır.
-   Sunucuda `tank_empty_weight_g` ayarı:
-   - Dara boş terazide alındıysa: boş damacananın ağırlığı.
-   - Dara boş damacana üstündeyken alındıysa: **0**.
-6. **Depo seviyesi kaynağı:**
-   - Senaryo A (tahmin): `tank_level_source = estimate`. Depoyu doldurunca uygulamadan
-     `POST /api/devices/<id>/tank {"volume_l": 10}` gönderin.
-   - Senaryo B (load cell): `tank_level_source = load_cell`.
+### 2.6 Load cell
+- A full tank weighs about 10.5 kg (10 L of water + empty demijohn ⚠) plus the platform. A **20 kg** bar load cell fits ⚠.
+- The HX711 is powered from 3.3 V, so its DT signal fits the ESP32.
+- **The hoses must not pull on the scale.** Leave the hoses to and from the tank loose and fix them somewhere outside the
+  scale. A tight hose falsifies the weight and therefore the leak amount.
+- On in the firmware (`HAS_LOAD_CELL 1`); needs the "HX711" library by Bogdan Necula. Until it is calibrated the board
+  sends no weight and the display shows `Tank: not calibrated`.
 
-## 4. Korumalar
+### 2.7 Display (20x4, I2C)
+Product: [Robotistan 20x4 I2C LCD](https://www.robotistan.com/20x4-lcd-ekran-i2c-lehimli-mavi-display).
+According to the page: 5 V supply, address **0x3F**, pin order GND VCC SDA SCL.
+- VCC → 5 V converter, GND → GND, SDA → GPIO21, SCL → GPIO22.
+- **Voltage ⚠:** the page does not mention the I2C pull-up resistors. On such modules SDA and SCL usually have about
+  4.7 kΩ to 5 V. A **10 kΩ** resistor from each line to GND lowers this to about 3.4 V. Measure before connecting the
+  ESP32: it must be **3.0–3.5 V**. (With 2.2 kΩ pull-ups it would be 4.1 V, with 10 kΩ 2.5 V; then other resistors are needed.)
+- On paper the 5 V chip wants about 3.5 V for HIGH. 3.4 V usually works but is not guaranteed. If the display is
+  unstable, a BSS138 level shifter solves it.
+- 100 kHz, cable shorter than 30 cm. No library is needed (`lcd20x4.h`). The address 0x3F is tried first, then 0x27.
+- Rows: 1) pressure, 2) tap and return flow (L/min), 3) water in the tank, 4) pump and WiFi. With a warning, row 4
+  alternates between the warning and the state. The measurements stay visible without WiFi. If the display cable comes
+  off, the board keeps working and the display recovers by itself.
 
-| Durum | Kim fark eder | Ne olur |
+## 3. First start and calibration
+
+1. Create an account on the website, then run `venv/Scripts/python.exe tools/register_device.py`. It adds the device to
+   the account and writes the server address and the device key to `esp32/smart_water_node/secrets.h`. Add the WiFi name
+   and password to the same file yourself (2.4 GHz network).
+2. Flash with `venv/Scripts/python.exe tools/flash_esp32.py` (add `--relay high` or `--relay low` once the trigger level is
+   known). The tool shows the first output of the board. Look for `Pressure zero: 0.5xx V`.
+3. Start the pump from the website. With the taps closed, expect about 0.2–0.3 bar and a return flow of about 5–8 L/min
+   (from the simulator ⚠).
+4. **Flow sensors:** fill exactly 1 L from the tap into a measuring cup, note the counted litres and correct
+   `PULSES_PER_L_1`. Do the same for the return sensor (`PULSES_PER_L_2`).
+5. **Load cell:** type these commands in the Serial Monitor (115200):
+   - `t`: tare. Send it **with the empty tank on the scale**.
+   - `c 2000`: put a known weight (for example 2000 g) next to the empty tank, then send it.
+   - `p`: print the current weight.
+
+   The values are stored on the board. Because the empty tank is part of the tare, `tank_empty_weight_g` stays **0**
+   on the server (default), and the display and the server show the same tank level.
+6. **Leak estimate (about 3 minutes):** with the pump running, start `venv/Scripts/python.exe tools/calibrate_leak.py`
+   (texts in Turkish). With the **leak tap closed** it asks you to hold the normal tap closed, half open and fully open.
+   Calibrate the flow sensors (step 4) **first**, and repeat this step after changing the pump or a sensor.
+   - **Checking the accuracy:** collect the leak water in a measuring cup for 1 minute and compare it with the display.
+   - Do this step even if the load cell is calibrated: the load cell measures the amount more exactly, the pump curve
+     reacts faster. The system uses both and lets them confirm each other for an early stop.
+7. **Tank level:** `tank_level_source = load_cell` (set by `tools/register_device.py`). Without a load cell use `estimate`
+   and send `POST /api/devices/<id>/tank {"volume_l": 10}` after filling the tank.
+
+## 4. Protections
+
+| Situation | Who notices | What happens |
 |---|---|---|
-| Pompa açık, basınç ve akış yok (6 s) | **Kart** (sunucu olmasa da) | Pompa durur; sunucuya `local_stop_reason: DRY_RUN` gider |
-| Aynı durum | Sunucu (`PUMP_NO_PRESSURE`) | Kritik alarm + KAPAT komutu |
-| Depo `tank_min_l` altında | Sunucu (`TANK_LOW`) | Kritik alarm + KAPAT (seviye biliniyorsa) |
-| Kritik kaçak bulgusu | Sunucu | `auto_pump_stop` açıksa KAPAT |
-| Pompa "kapalı" ama basınç var | Sunucu (`PUMP_NOT_STOPPED`) | Uyarı |
-| Load cell okunamıyor | Sunucu (`LOAD_CELL_FAULT`) | Uyarı; tahmine geçilir |
+| Pump on, no pressure and no flow (6 s) | **Board**, even without the server | Pump stops; the server gets `local_stop_reason: DRY_RUN` |
+| The same | Server (`PUMP_NO_PRESSURE`) | Critical alert + OFF command |
+| Tank below `tank_min_l` | Server (`TANK_LOW`) | Critical alert + OFF (if the level is known) |
+| Leak of 1.4 L/min or more | Server (`LEAK_DETECTED`) | Critical alert + OFF, if `auto_pump_stop` is on |
+| Pump "off" but still pressure | Server (`PUMP_NOT_STOPPED`) | Warning |
+| Load cell cannot be read | Server (`LOAD_CELL_FAULT`) | Warning; the estimate is used |
 
-Pompa **hiçbir zaman kendiliğinden açılmaz**; açmak için uygulamadan komut gerekir.
+The pump is **never started automatically**; it needs a command from the website.
 
-## 5. Bilinen sınır (Faz 6'ya kadar)
-Simülasyona göre musluk açılınca basınç ~%40 düşüyor (0.25 → 0.15 bar). Mevcut (değiştirilmemiş)
-`PRESSURE_DROP` kuralı bunu kaçak sanıp pompayı durdurur. Faz 6'ya kadar geçici çözüm: cihaz
-ayarlarında `pressure_drop_percent` değerini 60 yapın. Bu durumda kaçak musluğu (~%20 düşüş)
-mevcut kurallarla zaten fark edilmiyor; kaçak tahmini Faz 6'nın işi.
+## 5. Limits of the leak estimate
+- The flow sensors read 0 below about 1 L/min. A tap that is only just open looks like a small leak; the system warns but
+  does not stop the pump.
+- The pump stops at 1.4 L/min or more, and a warning is given from 0.6 L/min (`leak_alarm_lpm`, `leak_warn_lpm`).
+- Without the pump calibration the reaction is slower. Without the load cell as well, the amount is unknown and only a
+  sudden leak gives a warning.
+- The numbers come from simulation. The real accuracy must be measured on the rig (section 3, step 6).
