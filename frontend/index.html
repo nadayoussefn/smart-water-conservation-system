@@ -7,8 +7,8 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body data-page="home">
-    <!-- Visible text is Turkish by default. data-en="..." holds the
-         English version, used when English is chosen in Settings. -->
+    <!-- Turkish text is written in the HTML. data-en="..." holds the English
+         version. English is the default; Turkish can be chosen in Settings. -->
     <div class="page">
 
         <p class="subtitle" data-en="Istanbul Okan University">İstanbul Okan Üniversitesi</p>
@@ -21,7 +21,7 @@
             <div class="progress">
                 <div class="progress-fill" id="goal-bar" style="width: 0%;"></div>
             </div>
-            <p class="small-text"><span data-en="Daily goal:">Günlük hedef:</span> <span id="goal">180</span> L · <span id="goal-percent">–</span></p>
+            <p class="small-text"><span data-en="Daily goal:">Günlük hedef:</span> <span id="goal">10</span> L · <span id="goal-percent">–</span></p>
         </div>
 
         <!-- Status box: green (all good), red (alerts), grey (device offline) -->
@@ -47,6 +47,15 @@
                 <div class="tile-value" id="home-pump">–</div>
                 <div class="tile-label" id="home-online"></div>
             </div>
+        </div>
+
+        <!-- Estimated leak (/api/live: leak_flow_est_lpm). "–" when unknown. -->
+        <div class="card">
+            <div class="card-row">
+                <span class="muted" data-en="Estimated leak">Tahmini kaçak</span>
+                <strong id="home-leak">–</strong>
+            </div>
+            <p class="muted" id="home-leak-note"></p>
         </div>
 
         <!-- This week compared with last week -->

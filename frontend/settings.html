@@ -7,8 +7,8 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body data-page="settings">
-    <!-- Visible text is Turkish by default. data-en="..." holds the
-         English version, used when English is chosen in Settings. -->
+    <!-- Turkish text is written in the HTML. data-en="..." holds the English
+         version. English is the default; Turkish can be chosen in Settings. -->
     <div class="page">
 
         <h1 data-en="Settings">Ayarlar</h1>
@@ -78,10 +78,24 @@
             <p class="bold" data-en="Daily water goal">Günlük su hedefi</p>
             <div class="stepper">
                 <button type="button" class="round-btn" id="goal-down" aria-label="Decrease goal">−</button>
-                <span class="medium-number" style="font-size: 30px;"><span id="goal">180</span> L</span>
+                <span class="medium-number" style="font-size: 30px;"><span id="goal">10</span> L</span>
                 <button type="button" class="round-btn" id="goal-up" aria-label="Increase goal">+</button>
             </div>
             <p class="muted" data-en="Used for the bar on the home page. Saved on this device only.">Ana sayfadaki çubuk için kullanılır. Sadece bu cihazda saklanır.</p>
+        </div>
+
+        <!-- Usage before the system: the backend compares usage with it to
+             work out the savings (device setting baseline_daily_liters) -->
+        <div class="card">
+            <p class="bold" data-en="Usage before the system">Sistemden önceki tüketim</p>
+            <p class="muted" data-en="How many litres a day were used before this system? The savings on the History page are worked out from it. Leave it empty to hide the savings.">Bu sistemden önce günde kaç litre su kullanılıyordu? Geçmiş sayfasındaki tasarruf bu değere göre hesaplanır. Boş bırakırsanız tasarruf gösterilmez.</p>
+            <div class="tank-form">
+                <div class="form-field">
+                    <label for="baseline-input" data-en="Litres per day">Günlük litre</label>
+                    <input id="baseline-input" type="text" inputmode="decimal" autocomplete="off">
+                </div>
+                <button type="button" class="btn-blue" id="baseline-save" data-en="Save">Kaydet</button>
+            </div>
         </div>
 
         <!-- Account -->

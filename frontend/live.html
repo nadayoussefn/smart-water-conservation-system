@@ -7,8 +7,8 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body data-page="live">
-    <!-- Visible text is Turkish by default. data-en="..." holds the
-         English version, used when English is chosen in Settings. -->
+    <!-- Turkish text is written in the HTML. data-en="..." holds the English
+         version. English is the default; Turkish can be chosen in Settings. -->
     <div class="page">
 
         <div class="top-row">
@@ -24,6 +24,8 @@
                 <span class="muted" data-en="Last minutes">Son dakikalar</span>
             </div>
             <p class="medium-number"><span id="flow">–</span> <span class="unit" data-en="litres / minute">litre / dakika</span></p>
+            <!-- Water going back to the tank through the return line -->
+            <p class="muted"><span data-en="Return line:">Dönüş hattı:</span> <span id="return-flow">–</span></p>
 
             <!-- Bars are drawn by script.js -->
             <div class="chart" id="flow-chart"></div>
@@ -39,7 +41,7 @@
             <p class="medium-number"><span id="pressure">–</span> <span class="unit">bar</span></p>
 
             <!-- Coloured track with a marker; the marker moves with "left".
-             The pump gives at most about 0.5 bar, so the track runs 0–0.6 bar. -->
+                 The pump gives at most about 0.5 bar, so the track runs 0–0.6 bar. -->
             <div class="pressure-track">
                 <div class="pressure-marker" id="pressure-marker" style="left: 0%;"></div>
             </div>
@@ -48,6 +50,17 @@
                 <span data-en="0.3 bar">0,3 bar</span>
                 <span data-en="0.6 bar">0,6 bar</span>
             </div>
+        </div>
+
+        <!-- Estimated leak. The leak tap has no sensor: the backend works the
+             amount out from the water balance. "–" = unknown. -->
+        <div class="card">
+            <div class="card-row">
+                <span class="muted" data-en="Estimated leak">Tahmini kaçak</span>
+                <strong id="leak-level"></strong>
+            </div>
+            <p class="medium-number"><span id="leak-flow">–</span> <span class="unit" data-en="litres / minute">litre / dakika</span></p>
+            <p class="muted" id="leak-note"></p>
         </div>
 
         <div class="tile-row">
@@ -65,9 +78,32 @@
             </div>
         </div>
 
+        <!-- Last 24 hours (/api/devices/<id>/status, refreshed every 30 s) -->
+        <p class="section-title" style="margin-top: 22px;" data-en="Last 24 hours">Son 24 saat</p>
+        <div class="tile-grid">
+            <div class="tile">
+                <div class="tile-label" data-en="Uptime">Çalışma oranı</div>
+                <div class="tile-value" id="uptime">–</div>
+                <div class="tile-label" data-en="target 95%">hedef %95</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Water leaked">Kaçan su</div>
+                <div class="tile-value" id="leak-24h">–</div>
+                <div class="tile-label" data-en="estimate">tahmini</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Pump running time">Pompa çalışma süresi</div>
+                <div class="tile-value" id="pump-runtime">–</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Pump energy">Pompa enerjisi</div>
+                <div class="tile-value" id="pump-energy">–</div>
+            </div>
+        </div>
+
         <!-- Tank refill: the system estimates the water in the tank, so after each
-         refill someone tells it how many litres are in it. Hidden when a scale
-         (load cell) weighs the tank instead. -->
+             refill someone tells it how many litres are in it. Hidden when a scale
+             (load cell) weighs the tank instead. -->
         <div class="card" id="tank-card" hidden>
             <p class="bold" data-en="Filled the tank?">Depoyu doldurdunuz mu?</p>
             <p class="muted" data-en="The system estimates how much water is in the tank. After each refill, enter the litres in it so the estimate stays right.">Sistem depodaki suyu tahminle hesaplar. Her doldurmadan sonra depoda kaç litre su olduğunu yazın, böylece tahmin doğru kalır.</p>

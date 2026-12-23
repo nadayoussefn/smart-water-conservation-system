@@ -773,3 +773,11 @@ body.dark {
 .toast.success {
     background: #1F8A5B;
 }
+
+/* ---------- Four tiles in two rows (Live page, "Last 24 hours") ---------- */
+.tile-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+}

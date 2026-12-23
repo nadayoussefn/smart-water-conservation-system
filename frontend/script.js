@@ -34,9 +34,10 @@ if (load("theme") === "dark") {
     document.body.classList.add("dark");
 }
 
-const lang = load("lang") || "tr";
+// English is the default; Turkish can be chosen on Login or in Settings
+const lang = load("lang") || "en";
+document.documentElement.lang = lang;
 if (lang === "en") {
-    document.documentElement.lang = "en";
     // Replace every text that has an English version in data-en="..."
     for (const el of document.querySelectorAll("[data-en]")) {
         el.textContent = el.dataset.en;
@@ -65,6 +66,13 @@ function formatNumber(value, decimals = 1) {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals
     });
+}
+
+// Litres with one decimal (0,4) so small amounts don't round to 0.
+// Big numbers (100 and up) without decimals, so the labels stay short.
+function litresText(value) {
+    if (value === null || value === undefined || isNaN(value)) return "–";
+    return formatNumber(value, Math.abs(value) < 100 ? 1 : 0);
 }
 
 // Look up a field in a backend response, trying several possible names.
@@ -107,7 +115,9 @@ const ALERT_NAMES = {
     PUMP_NOT_STOPPED: ["Pompa durmadı", "Pump did not stop"],
     PUMP_LOCAL_STOP: ["Pompa cihazda durduruldu", "Pump stopped on the device"],
     LOAD_CELL_FAULT: ["Tartı sensörü arızası", "Load cell fault"],
-    TANK_LEVEL_MISMATCH: ["Depo seviyesi tutarsız", "Tank level mismatch"]
+    TANK_LEVEL_MISMATCH: ["Depo seviyesi tutarsız", "Tank level mismatch"],
+    LEAK_DETECTED: ["Kaçak var", "Leak detected"],
+    LEAK_SUSPECTED: ["Kaçak olabilir", "Possible leak"]
 };
 function alertName(type) {
     const names = ALERT_NAMES[type];
@@ -126,10 +136,44 @@ function pumpClass(state) {
     return "text-muted";
 }
 
+// Daily water goal when none is saved yet (our tank holds 10 L)
+const DEFAULT_GOAL = 10;
+
 // Pressure limits (backend defaults: pump_min_pressure_bar, pump_off_max_pressure_bar)
 const PUMP_MIN_PRESSURE = 0.05;   // pump on and below this = no pressure
 const PUMP_OFF_MAX_PRESSURE = 0.08; // pump off and above this = pump did not stop
 const PRESSURE_SCALE_MAX = 0.6;   // the pump gives at most about 0.5 bar
+
+// Estimated leak (backend defaults: leak_warn_lpm, leak_alarm_lpm)
+const LEAK_WARN = 0.6;  // L/min: possible leak
+const LEAK_ALARM = 1.4; // L/min: leak, the pump stops
+
+// The leak amount is an estimate: null = unknown (not calibrated, pump off
+// or just started). Unknown is shown as "–", never as 0.
+function leakKnown(d) {
+    return d && d.leak_flow_est_lpm !== null && d.leak_flow_est_lpm !== undefined;
+}
+function leakClass(d) {
+    if (!leakKnown(d)) return "text-muted";
+    if (d.leak_flow_est_lpm >= LEAK_ALARM) return "text-red";
+    if (d.leak_flow_est_lpm >= LEAK_WARN) return "text-orange";
+    return "text-green";
+}
+// Short line that explains an empty leak value
+function leakNote(d) {
+    if (!d) return "";
+    if (d.leak_calibrated === false) {
+        return t("Kaçak ayarı yapılmadı, bu yüzden miktar hesaplanamıyor.",
+            "Leak calibration has not been done, so the amount can't be worked out.");
+    }
+    if (d.leak_calibrated === true && !leakKnown(d)) {
+        return t("Miktar pompa çalışırken hesaplanır.", "The amount is worked out while the pump is running.");
+    }
+    if (leakKnown(d)) {
+        return t("Su dengesinden hesaplanan tahmini değer.", "An estimate worked out from the water balance.");
+    }
+    return ""; // older server without these fields
+}
 
 // Device id (the backend may call it "id" or "device_id")
 function deviceId(device) {
@@ -357,7 +401,7 @@ if (currentPage === "login") {
    6) HOME PAGE
    ========================================================= */
 if (currentPage === "home") {
-    const goal = Number(load("goal")) || 180;
+    const goal = Number(load("goal")) || DEFAULT_GOAL;
     document.getElementById("goal").textContent = goal;
 
     // --- Every 3 s: flow, pressure, pump and the status box ---
@@ -379,6 +423,12 @@ if (currentPage === "home") {
         pump.textContent = pumpText(d.pump_state);
         pump.className = "tile-value " + pumpClass(d.pump_state);
         document.getElementById("home-online").textContent = d.online ? t("çevrimiçi", "online") : t("çevrim dışı", "offline");
+
+        // Estimated leak: "–" when unknown, never 0
+        const leak = document.getElementById("home-leak");
+        leak.textContent = leakKnown(d) ? formatNumber(d.leak_flow_est_lpm) + " " + t("L/dk", "L/min") : "–";
+        leak.className = leakClass(d);
+        document.getElementById("home-leak-note").textContent = leakNote(d);
 
         const openAlerts = pick(live, "open_alerts") || 0;
         if (!d.online) {
@@ -407,7 +457,7 @@ if (currentPage === "home") {
         try {
             const dashboard = await api("/api/dashboard");
             const today = pick(dashboard, "summary.today_liters", "summary.liters_today", "summary.today", "today_liters");
-            document.getElementById("today-liters").textContent = today === null ? "–" : Math.round(today);
+            document.getElementById("today-liters").textContent = litresText(today);
             if (today !== null) {
                 const percent = Math.round(today / goal * 100);
                 document.getElementById("goal-percent").textContent = t("%" + percent, percent + "%");
@@ -419,18 +469,19 @@ if (currentPage === "home") {
             if (weeks.length >= 2) {
                 const lastWeek = weeks[weeks.length - 2].liters;
                 const thisWeek = weeks[weeks.length - 1].liters;
-                const saved = Math.round(lastWeek - thisWeek);
+                const saved = lastWeek - thisWeek;
                 const percent = lastWeek > 0 ? Math.round(Math.abs(saved) / lastWeek * 100) : 0;
+                const amount = litresText(Math.abs(saved));
                 const title = document.getElementById("week-title");
                 const text = document.getElementById("week-text");
                 if (saved >= 0) {
                     title.textContent = t("Bu hafta %" + percent + " daha az su", percent + "% less water this week");
-                    text.textContent = t("Geçen haftaya göre yaklaşık " + saved + " litre tasarruf ettiniz.",
-                        "You saved about " + saved + " litres compared to last week.");
+                    text.textContent = t("Geçen haftaya göre yaklaşık " + amount + " litre tasarruf ettiniz.",
+                        "You saved about " + amount + " litres compared to last week.");
                 } else {
                     title.textContent = t("Bu hafta %" + percent + " daha fazla su", percent + "% more water this week");
-                    text.textContent = t("Geçen haftadan yaklaşık " + (-saved) + " litre fazla.",
-                        "About " + (-saved) + " litres more than last week.");
+                    text.textContent = t("Geçen haftadan yaklaşık " + amount + " litre fazla.",
+                        "About " + amount + " litres more than last week.");
                 }
             }
         } catch (err) {
@@ -494,6 +545,21 @@ if (currentPage === "live") {
         values = values.slice(-20);
         drawChart();
 
+        // Return line: water flowing back to the tank ("–" if not sent)
+        document.getElementById("return-flow").textContent =
+            d.return_flow_lpm === null || d.return_flow_lpm === undefined
+                ? "–" : formatNumber(d.return_flow_lpm) + " " + t("L/dk", "L/min");
+
+        // Estimated leak and a word for its level
+        document.getElementById("leak-flow").textContent = leakKnown(d) ? formatNumber(d.leak_flow_est_lpm) : "–";
+        const leakLevel = document.getElementById("leak-level");
+        leakLevel.className = leakClass(d);
+        if (!leakKnown(d)) leakLevel.textContent = "";
+        else if (d.leak_flow_est_lpm >= LEAK_ALARM) leakLevel.textContent = t("Kaçak var", "Leak");
+        else if (d.leak_flow_est_lpm >= LEAK_WARN) leakLevel.textContent = t("Kaçak olabilir", "Possible leak");
+        else leakLevel.textContent = t("Normal", "Normal");
+        document.getElementById("leak-note").textContent = leakNote(d);
+
         // Pressure: marker position (0–0.6 bar) and status word
         const pressure = d.pressure;
         document.getElementById("pressure").textContent = formatNumber(pressure, 2);
@@ -532,6 +598,46 @@ if (currentPage === "live") {
         document.getElementById("device-name").textContent =
             (d.name || "") + (d.location ? " · " + d.location : "");
     });
+
+    // --- Last 24 hours: uptime, leaked water, pump running time and energy ---
+    // GET /api/devices/<id>/status, every 30 s. Missing values stay "–".
+    function show(id, text) { document.getElementById(id).textContent = text; }
+    function numberOrDash(value, decimals, unit) {
+        return value === null || value === undefined ? "–" : formatNumber(value, decimals) + unit;
+    }
+    async function refreshStatus() {
+        if (!device) return;
+        try {
+            const status = await api("/api/devices/" + deviceId(device) + "/status");
+            const get = function (path) { // like pick, without console warnings
+                let v = status;
+                for (const part of path.split(".")) v = v === null || v === undefined ? v : v[part];
+                return v;
+            };
+
+            const uptime = get("uptime.uptime_percent");
+            const uptimeBox = document.getElementById("uptime");
+            uptimeBox.textContent = uptime === null || uptime === undefined ? "–"
+                : t("%" + formatNumber(uptime), formatNumber(uptime) + "%");
+            uptimeBox.className = "tile-value" + (uptime === null || uptime === undefined ? "" : (uptime >= 95 ? " text-green" : " text-orange"));
+
+            show("leak-24h", numberOrDash(get("leak.volume_24h_l"), 1, " L"));
+
+            const minutes = get("pump_runtime.runtime_minutes");
+            show("pump-runtime", numberOrDash(minutes, minutes < 10 ? 1 : 0, " " + t("dk", "min")));
+            const energy = get("pump_runtime.energy_wh");
+            show("pump-energy", numberOrDash(energy, energy < 10 ? 1 : 0, " Wh"));
+        } catch (err) {
+            console.warn("Status not available", err);
+        }
+    }
+    let statusStarted = false;
+    liveListeners.push(function (d) {
+        if (!d || statusStarted) return;
+        statusStarted = true;
+        refreshStatus();
+        setInterval(refreshStatus, 30000);
+    });
 }
 
 
@@ -565,7 +671,10 @@ if (currentPage === "history") {
 
                 const value = document.createElement("span");
                 value.className = "bar-label";
-                value.textContent = Math.round(b.liters || 0);
+                value.textContent = litresText(b.liters || 0);
+                if (b.cost !== undefined && b.cost !== null) {
+                    column.title = formatNumber(b.cost, 2) + " TL"; // shown when the mouse is over the bar
+                }
 
                 const bar = document.createElement("div");
                 bar.className = "bar" + (i === buckets.length - 1 ? " latest" : "");
@@ -587,8 +696,32 @@ if (currentPage === "history") {
                 chart.appendChild(column);
             });
 
-            document.getElementById("total").textContent = Math.round(total).toLocaleString(locale);
-            document.getElementById("daily-average").textContent = Math.round(total / (period === "daily" ? 7 : 28)) + " L";
+            document.getElementById("total").textContent = litresText(total);
+            document.getElementById("daily-average").textContent = litresText(total / (period === "daily" ? 7 : 28)) + " L";
+
+            // Water cost (TL) for the period shown
+            const summary = report.summary || {};
+            let cost = summary.total_cost;
+            if ((cost === undefined || cost === null) && buckets.length && buckets.every(function (b) { return typeof b.cost === "number"; })) {
+                cost = buckets.reduce(function (sum, b) { return sum + b.cost; }, 0);
+            }
+            document.getElementById("total-cost").textContent =
+                cost === undefined || cost === null ? "–" : formatNumber(cost, 2) + " TL";
+
+            // Savings compared with the usage before the system (only when it is set)
+            const savedBox = document.getElementById("saved");
+            const savedNote = document.getElementById("saved-note");
+            const savedLitres = summary.total_saved_liters;
+            if (savedLitres === undefined || savedLitres === null) {
+                savedBox.textContent = "–";
+                savedBox.className = "tile-value";
+                savedNote.textContent = t("Ayarlar'dan önceki tüketimi girin", "Set the earlier usage in Settings");
+            } else {
+                savedBox.textContent = litresText(savedLitres) + " L";
+                savedBox.className = "tile-value " + (savedLitres >= 0 ? "text-green" : "text-red");
+                const savedCost = summary.total_saved_cost;
+                savedNote.textContent = savedCost === undefined || savedCost === null ? "" : "≈ " + formatNumber(savedCost, 2) + " TL";
+            }
         } catch (err) {
             chart.innerHTML = "";
             chart.textContent = err.message;
@@ -870,18 +1003,60 @@ if (currentPage === "settings") {
     });
 
     // --- Daily goal (saved on this device only) ---
-    let goal = Number(load("goal")) || 180;
+    // Steps of 1 L up to 20 L (our tank holds 10 L), then steps of 10 L. Lowest: 1 L.
+    let goal = Number(load("goal")) || DEFAULT_GOAL;
     const goalText = document.getElementById("goal");
     goalText.textContent = goal;
     document.getElementById("goal-down").addEventListener("click", function () {
-        goal = Math.max(50, goal - 10);
+        goal = Math.max(1, goal <= 20 ? goal - 1 : goal - 10);
         goalText.textContent = goal;
         save("goal", goal);
     });
     document.getElementById("goal-up").addEventListener("click", function () {
-        goal = goal + 10;
+        goal = goal < 20 ? goal + 1 : goal + 10;
         goalText.textContent = goal;
         save("goal", goal);
+    });
+
+    // --- Usage before the system (device setting baseline_daily_liters) ---
+    // The backend compares usage with it to work out the savings.
+    const baselineInput = document.getElementById("baseline-input");
+    const baselineSave = document.getElementById("baseline-save");
+    let baselineLoaded = false;
+    liveListeners.push(async function (d) {
+        if (!d || baselineLoaded) return;
+        baselineLoaded = true;
+        try {
+            const details = await api("/api/devices/" + deviceId(d));
+            const value = details.settings ? details.settings.baseline_daily_liters : null;
+            baselineInput.value = value === null || value === undefined ? "" : formatNumber(value, value % 1 === 0 ? 0 : 1);
+        } catch (err) {
+            console.warn(err);
+        }
+    });
+    baselineSave.addEventListener("click", async function () {
+        if (!device) return;
+        const text = String(baselineInput.value).trim();
+        const litres = text === "" ? null : Number(text.replace(",", ".")); // empty = no savings report
+        if (litres !== null && (isNaN(litres) || litres <= 0)) {
+            showToast(t("0'dan büyük bir sayı yazın ya da kutuyu boş bırakın.",
+                "Enter a number above 0, or leave the box empty."), "warning");
+            return;
+        }
+        baselineSave.disabled = true;
+        try {
+            await api("/api/devices/" + deviceId(device), {
+                method: "PATCH",
+                body: JSON.stringify({ settings: { baseline_daily_liters: litres } })
+            });
+            showToast(litres === null
+                ? t("Kaydedildi: tasarruf gösterilmeyecek.", "Saved: savings will not be shown.")
+                : t("Kaydedildi: günde " + formatNumber(litres, litres % 1 === 0 ? 0 : 1) + " litre.",
+                    "Saved: " + formatNumber(litres, litres % 1 === 0 ? 0 : 1) + " litres a day."), "success");
+        } catch (err) {
+            showToast(err.message);
+        }
+        baselineSave.disabled = false;
     });
 
     // --- Dark mode ---
@@ -911,7 +1086,7 @@ if (currentPage === "live") {
     let tankSettingsLoaded = false;
 
     // Litres without a needless ",0" (10 → "10", 9.5 → "9,5")
-    function litresText(value) {
+    function tankLitres(value) {
         return formatNumber(value, value % 1 === 0 ? 0 : 1);
     }
 
@@ -923,8 +1098,8 @@ if (currentPage === "live") {
             const details = await api("/api/devices/" + deviceId(d));
             capacity = pick(details, "settings.tank_capacity_l") || 10;
             const source = pick(details, "settings.tank_level_source");
-            document.getElementById("tank-capacity").textContent = litresText(capacity);
-            tankInput.value = litresText(capacity); // most refills fill it to the top
+            document.getElementById("tank-capacity").textContent = tankLitres(capacity);
+            tankInput.value = tankLitres(capacity); // most refills fill it to the top
             tankCard.hidden = source === "load_cell"; // a scale weighs the tank: no box needed
         } catch (err) {
             console.warn(err);
@@ -935,8 +1110,8 @@ if (currentPage === "live") {
         if (!device) return;
         const litres = Number(String(tankInput.value).trim().replace(",", ".")); // accept 9,5 and 9.5
         if (tankInput.value === "" || isNaN(litres) || litres < 0 || litres > capacity) {
-            showToast(t("0 ile " + litresText(capacity) + " litre arasında bir sayı yazın.",
-                "Enter a number between 0 and " + litresText(capacity) + " litres."), "warning");
+            showToast(t("0 ile " + tankLitres(capacity) + " litre arasında bir sayı yazın.",
+                "Enter a number between 0 and " + tankLitres(capacity) + " litres."), "warning");
             return;
         }
         tankSave.disabled = true;
@@ -947,8 +1122,8 @@ if (currentPage === "live") {
             });
             const saved = pick(answer, "tank_volume_est_l");
             document.getElementById("live-tank").textContent = formatNumber(saved === null ? litres : saved) + " L";
-            showToast(t("Kaydedildi: depoda " + litresText(litres) + " litre su var.",
-                "Saved: " + litresText(litres) + " litres in the tank."), "success");
+            showToast(t("Kaydedildi: depoda " + tankLitres(litres) + " litre su var.",
+                "Saved: " + tankLitres(litres) + " litres in the tank."), "success");
         } catch (err) {
             showToast(err.message);
         }

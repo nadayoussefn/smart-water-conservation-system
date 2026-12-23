@@ -7,8 +7,8 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body data-page="history">
-    <!-- Visible text is Turkish by default. data-en="..." holds the
-         English version, used when English is chosen in Settings. -->
+    <!-- Turkish text is written in the HTML. data-en="..." holds the English
+         version. English is the default; Turkish can be chosen in Settings. -->
     <div class="page">
 
         <h1 data-en="Usage History">Kullanım Geçmişi</h1>
@@ -34,6 +34,20 @@
             <div class="tile">
                 <div class="tile-label" data-en="Daily average">Günlük ortalama</div>
                 <div class="tile-value" id="daily-average">–</div>
+            </div>
+        </div>
+
+        <!-- Cost and savings for the period shown above (/api/reports summary).
+             Savings appear once "usage before the system" is set in Settings. -->
+        <div class="tile-row">
+            <div class="tile">
+                <div class="tile-label" data-en="Water cost">Su maliyeti</div>
+                <div class="tile-value" id="total-cost">–</div>
+            </div>
+            <div class="tile">
+                <div class="tile-label" data-en="Saved">Tasarruf</div>
+                <div class="tile-value" id="saved">–</div>
+                <div class="tile-label" id="saved-note"></div>
             </div>
         </div>
 
