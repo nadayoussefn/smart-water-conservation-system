@@ -153,6 +153,14 @@ def test_simulated_load_cell_stops_pump_before_dry_run(client, user, device):
     assert "PUMP_NO_PRESSURE" not in types
 
 
+def test_simulated_pressure_sensor_fault_is_a_warning_and_the_pump_runs_on(client, user, device):
+    _, key = device
+    rig = sim.Rig(seed=12)
+    replies = run_against_api(client, key, rig, 12, "pressure_fault")
+    types = {f["type"] for r in replies for f in r["findings"]}
+    assert types == {"PRESSURE_SENSOR_FAULT"} and rig.pump_on is True
+
+
 def test_simulated_load_cell_fault_is_reported(client, user, device):
     device_id, key = device
     client.patch(f"/api/devices/{device_id}", headers=user, json={"settings": {

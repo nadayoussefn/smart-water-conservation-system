@@ -127,7 +127,7 @@ async function setPump(deviceId, action) {        // "ON" or "OFF"
 
 Show "Stopping..." until `pump_state` changes, and give up after about 20 s: the board can refuse a
 command (relay not configured, or an ON that was sent while the board was switched off).
-`GET /api/devices/<id>/status` shows a `pending_command` while it is waiting.
+`GET /api/devices/<id>/status` shows a `pending_command` while it is waiting. An `ON` is dropped after 30 s.
 
 ## 5. Alerts page
 

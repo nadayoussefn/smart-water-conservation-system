@@ -89,7 +89,15 @@ const unsigned long DRY_RUN_MS = 6000;
 const float DRY_PRESSURE_BAR = 0.05;
 const float NO_FLOW_LPM = 0.5;
 
-const char* FIRMWARE = "2.3.1";
+// The server finds leaks and sends the stop command. Without it nobody watches the rig, so the pump stops.
+const unsigned long NO_SERVER_STOP_MS = 30000;
+
+// The sensor gives 0.5 V at 0 bar. Far below that its cable is off or it has no 5 V; near the top of the
+// ADC range (0 dB: ~0.95 V) the pin is not driven properly. This pump cannot reach that pressure.
+const float PRESSURE_V_OK_MIN = 0.30, PRESSURE_V_OK_MAX = 0.93 * PRESSURE_DIVIDER_RATIO;
+const int   PRESSURE_BAD_READINGS = 3;   // in a row, before a fault is reported
+
+const char* FIRMWARE = "2.4.0";
 std::atomic<unsigned long> REPORT_MS{2000};       // measuring and reporting interval; the server can change it
 
 // ------------------------------------------------------------------ state
@@ -100,7 +108,7 @@ TaskHandle_t networkTaskHandle = nullptr;
 
 struct Snapshot {                      // the last measurement, copied by the network task
   float tapLpm = 0, returnLpm = 0, pressure = 0, grams = 0;
-  bool hasWeight = false;
+  bool hasWeight = false, pressureFault = false;
 } latest;
 
 volatile uint32_t pulses1 = 0, pulses2 = 0;
@@ -108,16 +116,20 @@ portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
 bool pumpOn = false;
 float pressureZeroV = SENSOR_V_MIN;   // measured at boot with the pump off
 unsigned long lastReport = 0, noPressureSince = 0;
+unsigned long lastServerOk = 0, pumpStartedAt = 0;
+std::atomic<int> wifiReason{0};       // why the last WiFi attempt failed
 const char* localStopReason = nullptr;
 float unsentTapL = 0, unsentReturnL = 0;  // kept until the server has received them
 Preferences prefs;
+const char* SETTINGS_FULL = "NOT SAVED: the settings memory is full (data of an older project?). "
+                            "Flash once with: tools/flash_esp32.py --clear-settings";
 
 #if HAS_LCD
 Lcd20x4 lcd;
 #endif
 char serverAlarm[LCD_COLS + 1] = "";   // most important warning in the last server reply
 bool serverAlarmCritical = false, serverReachable = true;
-bool stoppedDry = false;               // stays on the display until the pump is started again
+const char* stoppedBy = nullptr;       // local stop reason; stays on the display until the pump is started again
 int  lastCommandId = 0;                // a command whose ack got lost comes again: never run it twice
 bool lastCommandDone = false, firstReply = true;
 
@@ -139,11 +151,19 @@ bool setPump(bool on) {   // false = refused
     return !on;
   }
   pumpOn = on;
-  if (on) stoppedDry = false;
+  if (on) {
+    stoppedBy = nullptr;
+    pumpStartedAt = millis();
+  }
   digitalWrite(PUMP_PIN, (on == PUMP_ACTIVE_HIGH) ? HIGH : LOW);
   noPressureSince = 0;
   Serial.printf("Pump %s\n", on ? "ON" : "OFF");
   return true;
+}
+
+void stopLocally(const char* reason) {   // call it while holding stateLock
+  setPump(false);
+  localStopReason = stoppedBy = reason;
 }
 
 float readSensorVolts() {
@@ -152,8 +172,14 @@ float readSensorVolts() {
   return sum / (float)ADC_SAMPLES / 1000.0 * PRESSURE_DIVIDER_RATIO;
 }
 
-float readPressureBar() {
-  float bar = (readSensorVolts() - pressureZeroV) * SENSOR_BAR_MAX / (SENSOR_V_MAX - SENSOR_V_MIN);
+float readPressureBar(bool& fault) {   // 0 bar when the sensor gives no valid signal
+  static int bad = 0;
+  float v = readSensorVolts();
+  bool ok = v >= PRESSURE_V_OK_MIN && v <= PRESSURE_V_OK_MAX;
+  bad = ok ? 0 : bad + 1;
+  fault = bad >= PRESSURE_BAD_READINGS;
+  if (!ok) return 0;
+  float bar = (v - pressureZeroV) * SENSOR_BAR_MAX / (SENSOR_V_MAX - SENSOR_V_MIN);
   return bar < 0 ? 0 : bar;
 }
 
@@ -162,7 +188,8 @@ void calibratePressureZero() {
   delay(500);
   float v = readSensorVolts();
   if (v > 0.40 && v < 0.60) pressureZeroV = v;
-  Serial.printf("Pressure zero: %.3f V (measured %.3f V)\n", pressureZeroV, v);
+  Serial.printf("Pressure zero: %.3f V (measured %.3f V)%s\n", pressureZeroV, v,
+                v < PRESSURE_V_OK_MIN ? " - sensor not connected?" : "");
 }
 
 #if HAS_LOAD_CELL
@@ -199,14 +226,14 @@ void loadCellCommands() {
   if (line == "t") {
     if (!readRaw(20, raw)) { Serial.println("HX711 not answering, check the wiring"); return; }
     lcOffset = raw;
-    prefs.putLong("lc_off", lcOffset);
-    Serial.printf("Tare done, offset %ld\n", lcOffset);
+    if (prefs.putLong("lc_off", lcOffset)) Serial.printf("Tare done, offset %ld\n", lcOffset);
+    else Serial.println(SETTINGS_FULL);
   } else if (line.startsWith("c ")) {
     float known = line.substring(2).toFloat();
     if (known > 0 && readRaw(20, raw) && raw != lcOffset) {
       lcScale = (raw - lcOffset) / known;
-      prefs.putFloat("lc_scale", lcScale);
-      Serial.printf("Scale set: %.4f counts per gram\n", lcScale);
+      if (prefs.putFloat("lc_scale", lcScale)) Serial.printf("Scale set: %.4f counts per gram\n", lcScale);
+      else Serial.println(SETTINGS_FULL);
     } else {
       Serial.println("Calibration failed: put the known weight on and send e.g. 'c 2000'");
     }
@@ -219,14 +246,14 @@ void loadCellCommands() {
 #endif
 
 // Fills the four rows; loop() sends them to the display after releasing stateLock.
-void prepareDisplay(float pressure, float tapLpm, float returnLpm, TankState tank, float litres, bool wifi) {
+void prepareDisplay(float pressure, bool pressureOk, float tapLpm, float returnLpm, TankState tank, float litres, bool wifi) {
 #if HAS_LCD
   char row[LCD_COLS + 1];
-  rowPressure(row, pressure);          lcd.setRow(0, row);
+  rowPressure(row, pressure, pressureOk); lcd.setRow(0, row);
   rowFlows(row, tapLpm, returnLpm);    lcd.setRow(1, row);
   rowTank(row, tank, litres);          lcd.setRow(2, row);
   const char* alarm = nullptr;
-  if (stoppedDry) alarm = alarmText("PUMP_LOCAL_STOP");
+  if (stoppedBy) alarm = localStopText(stoppedBy);
   else if (wifi && serverAlarm[0] && serverAlarmCritical) alarm = serverAlarm;
   else if (wifi && !serverReachable) alarm = "! No server";
   else if (wifi && serverAlarm[0]) alarm = serverAlarm;
@@ -284,18 +311,19 @@ bool runCommand(int id, const char* action, bool queuedBeforeBoot) {
 void reportOnce(HTTPClient& http) {
   JsonDocument doc;
   float sentTapL, sentReturnL;
-  bool sentStop;
+  const char* sentStop;
   {
     Locked lock;
     sentTapL = unsentTapL;
     sentReturnL = unsentReturnL;
-    sentStop = localStopReason != nullptr;
+    sentStop = localStopReason;
     doc["tap_flow_lpm"] = latest.tapLpm;
     doc["return_flow_lpm"] = latest.returnLpm;
     doc["pressure"] = latest.pressure;
     doc["pump_state"] = pumpOn ? "ON" : "OFF";
     if (latest.hasWeight) doc["tank_weight_g"] = latest.grams;   // missing -> server raises LOAD_CELL_FAULT
-    if (sentStop) doc["local_stop_reason"] = localStopReason;
+    if (latest.pressureFault) doc["pressure_fault"] = true;
+    if (sentStop) doc["local_stop_reason"] = sentStop;
   }
   doc["tap_volume_l"] = sentTapL;
   doc["return_volume_l"] = sentReturnL;
@@ -315,7 +343,8 @@ void reportOnce(HTTPClient& http) {
     if (code == 201) {
       unsentTapL -= sentTapL;          // water measured while sending stays for the next report
       unsentReturnL -= sentReturnL;
-      if (sentStop) localStopReason = nullptr;
+      if (localStopReason == sentStop) localStopReason = nullptr;   // a stop that came meanwhile is sent next time
+      lastServerOk = millis();
     }
     if (valid) {
       unsigned long seconds = reply["next_report_in_s"] | 0UL;
@@ -380,7 +409,7 @@ void setup() {
   analogSetAttenuation(ADC_0db);
   calibratePressureZero();
 
-  prefs.begin("swcs", false);
+  if (!prefs.begin("swcs", false) || !prefs.putUChar("ok", 1)) Serial.println(SETTINGS_FULL);
 #if HAS_LOAD_CELL
   scale.begin(HX711_DT_PIN, HX711_SCK_PIN);
   lcOffset = prefs.getLong("lc_off", 0);
@@ -392,6 +421,9 @@ void setup() {
   setPump(PUMP_ON_AT_BOOT);            // the network task does not run yet
   Serial.printf("Firmware %s, relay %s, server %s\n", FIRMWARE,
                 PUMP_CONFIGURED ? (PUMP_ACTIVE_HIGH ? "HIGH trigger" : "LOW trigger") : "NOT SET", SERVER);
+  WiFi.persistent(false);              // name and password are in the program; a full settings memory must not stop WiFi
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { wifiReason = info.wifi_sta_disconnected.reason; },
+               ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);   // not waited for: the pump protection runs without WiFi
@@ -416,7 +448,8 @@ void loop() {
 
   float tapL = c1 / PULSES_PER_L_1, returnL = c2 / PULSES_PER_L_2;
   float tapLpm = tapL / elapsedMin, returnLpm = returnL / elapsedMin;
-  float pressure = readPressureBar();
+  bool pressureFault;
+  float pressure = readPressureBar(pressureFault);
 
   {
     Locked lock;
@@ -426,19 +459,19 @@ void loop() {
     if (pumpOn && pressure < DRY_PRESSURE_BAR && tapLpm < NO_FLOW_LPM && returnLpm < NO_FLOW_LPM) {
       if (noPressureSince == 0) noPressureSince = now;
       if (now - noPressureSince >= DRY_RUN_MS) {
-        setPump(false);
-        localStopReason = "DRY_RUN";
-        stoppedDry = true;
+        stopLocally("DRY_RUN");
       }
     } else {
       noPressureSince = 0;
     }
+    unsigned long t = millis();        // not `now`: the network task may have set the times after it
+    if (pumpOn && t - lastServerOk >= NO_SERVER_STOP_MS && t - pumpStartedAt >= NO_SERVER_STOP_MS) stopLocally("NO_SERVER");
   }
 
   static bool wasConnected = false;
   bool connected = WiFi.status() == WL_CONNECTED;
   if (connected && !wasConnected) Serial.printf("WiFi connected, IP %s, RSSI %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
-  if (!connected) Serial.printf("WiFi not connected (status %d)\n", (int)WiFi.status());
+  if (!connected) Serial.printf("WiFi not connected: %s (reason %d)\n", wifiReasonText(wifiReason), (int)wifiReason);
   wasConnected = connected;
 
   TankState tank = TANK_NOT_USED;
@@ -455,7 +488,8 @@ void loop() {
     latest.pressure = pressure;
     latest.grams = grams;
     latest.hasWeight = tank == TANK_OK;
-    prepareDisplay(pressure, tapLpm, returnLpm, tank, grams / 1000.0, connected);
+    latest.pressureFault = pressureFault;
+    prepareDisplay(pressure, !pressureFault, tapLpm, returnLpm, tank, grams / 1000.0, connected);
     Serial.printf("P=%.3f bar tap=%.2f ret=%.2f L/min pump=%s\n", pressure, tapLpm, returnLpm, pumpOn ? "ON" : "OFF");
   }
 #if HAS_LCD

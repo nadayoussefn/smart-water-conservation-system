@@ -115,7 +115,8 @@ def create_device():
 @jwt_required()
 def get_device(device_id):
     device = owned_device(device_id)
-    latest = Reading.query.filter_by(device_id=device.id).order_by(Reading.recorded_at.desc()).first()
+    latest = (Reading.query.filter_by(device_id=device.id)
+              .order_by(Reading.recorded_at.desc(), Reading.id.desc()).first())
     body = device.to_dict(_offline_after())
     body["latest_reading"] = latest.to_dict() if latest else None
     body["open_alerts"] = Alert.query.filter_by(device_id=device.id, acknowledged=False).count()
@@ -319,7 +320,7 @@ def list_readings(device_id):
     if until:
         q = q.filter(Reading.recorded_at <= until)
     total = q.count()
-    items = q.order_by(Reading.recorded_at.desc()).offset(offset).limit(limit).all()
+    items = q.order_by(Reading.recorded_at.desc(), Reading.id.desc()).offset(offset).limit(limit).all()
     return jsonify({"total": total, "limit": limit, "offset": offset,
                     "readings": [r.to_dict() for r in items]})
 
@@ -334,7 +335,8 @@ def device_status(device_id):
     pending = pump.open_command(device)
     body["pending_command"] = pending.to_dict() if pending else None
     body["pump_runtime"] = pump_runtime(device, hours=max(1, min(hours, 24 * 31)))
-    latest = Reading.query.filter_by(device_id=device.id).order_by(Reading.recorded_at.desc()).first()
+    latest = (Reading.query.filter_by(device_id=device.id)
+              .order_by(Reading.recorded_at.desc(), Reading.id.desc()).first())
     body["tank"] = {
         "volume_l": latest.tank_volume_l if latest else None,
         "source": latest.tank_source if latest else None,

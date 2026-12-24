@@ -59,7 +59,16 @@ The test rig has no valve and no wetness sensor. It has a **pump** (on/off), **t
 `min_pressure_bar` is **0** (off) for new devices instead of 1.0: the pump reaches about 0.5 bar at most.
 
 **New alert types**: `PUMP_NO_PRESSURE` (critical), `TANK_LOW` (critical), `PUMP_NOT_STOPPED`,
-`PUMP_LOCAL_STOP`, `LOAD_CELL_FAULT`, `TANK_LEVEL_MISMATCH` (warnings).
+`PUMP_LOCAL_STOP`, `LOAD_CELL_FAULT`, `TANK_LEVEL_MISMATCH`, `PRESSURE_SENSOR_FAULT` (warnings).
+
+**Pump commands** have a new status `EXPIRED`: an `ON` that the board did not confirm within 30 s is not carried out
+any more. `OFF` never expires.
+
+**Savings** (`saved_liters`, `baseline_liters`) now count only the time the device was online. They can be negative (more
+water used than before in the same time).
+
+**"Mark as handled"**: a warning does not come back for `ALERT_COOLDOWN_MINUTES` while its cause lasts. Critical alerts
+and `PUMP_LOCAL_STOP` do.
 
 The pump is **never started automatically**. After an automatic stop it must be started from the app.
 

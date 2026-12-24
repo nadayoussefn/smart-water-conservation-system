@@ -6,13 +6,13 @@ from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import current_app
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 
 from ..extensions import db
 from ..models import Alert, Reading, utcnow
 from . import leak_estimate, pump, pump_safety
 # from . import valve                  # REMOVED HARDWARE: valve (replaced by the pump)
-from .leak_detection import LeakSettings, detect_leaks
+from .leak_detection import CRITICAL, LeakSettings, detect_leaks
 
 VALVE_STATES = ("OPEN", "CLOSED", "UNKNOWN")
 PUMP_STATES = ("ON", "OFF", "UNKNOWN")
@@ -48,6 +48,7 @@ def validate_payload(data):
         {"tap_flow_lpm": 2.1, "return_flow_lpm": 6.4, "pressure": 0.27,
          "tap_volume_l": 0.07, "return_volume_l": 0.21, "pump_state": "ON",
          "tank_weight_g": 8150, "rssi": -60, "firmware": "2.0.0"}
+    "pressure_fault": true (with "pressure": 0) = the pressure sensor is not connected.
     Required: tap flow and pressure. "flow_rate" / "volume_liters" are still
     accepted as the old names of tap flow / tap volume."""
     if not isinstance(data, dict):
@@ -81,6 +82,10 @@ def validate_payload(data):
     #     state = state.upper()
     # clean["valve_state"] = state
     clean["valve_state"] = None
+    fault = data.get("pressure_fault", False)
+    if not isinstance(fault, bool):
+        raise ValidationError("pressure_fault must be true or false")
+    clean["pressure_fault"] = fault
     reason = data.get("local_stop_reason")
     if reason is not None and not isinstance(reason, str):
         raise ValidationError("local_stop_reason must be text")
@@ -96,7 +101,7 @@ def _flowing_since(device, now, settings):
     """UTC time the current uninterrupted flow started (None if not flowing)."""
     last_stop = (db.session.query(Reading.recorded_at)
                  .filter(Reading.device_id == device.id, Reading.flow_rate < settings.min_flow_lpm)
-                 .order_by(Reading.recorded_at.desc()).first())
+                 .order_by(Reading.recorded_at.desc(), Reading.id.desc()).first())
     q = db.session.query(Reading.recorded_at).filter(Reading.device_id == device.id)
     if last_stop:
         q = q.filter(Reading.recorded_at > last_stop[0])
@@ -166,6 +171,11 @@ def leak_sample(r):
                                 r.volume_liters or 0.0, r.tank_weight_g)
 
 
+def _pressure_blind(device, pressure, tap, ret):
+    """Water flows but the pressure is exactly 0: the sensor is not connected (the board sends 0 then)."""
+    return pressure <= 0 and tap + ret >= device.no_flow_lpm
+
+
 def calibration_running(device, now):
     return device.leak_cal_started_at is not None and now - device.leak_cal_started_at < CALIBRATION_TIMEOUT
 
@@ -178,12 +188,16 @@ def _leak(device, payload, tap_volume, history, now):
     if calibration_running(device, now) or not delivering(
             payload["pressure"], payload["flow_rate"], payload["return_flow_lpm"]):
         return leak_estimate.Estimate()
+    # Without a valid pressure the pump curve would see a leak that does not exist: use the scale only.
+    blind = payload["pressure_fault"] or _pressure_blind(
+        device, payload["pressure"], payload["flow_rate"], payload["return_flow_lpm"])
     samples = [leak_estimate.Sample(now.timestamp(), payload["pressure"], payload["flow_rate"],
                                     payload["return_flow_lpm"], tap_volume, payload["tank_weight_g"])]
     newer = now
     for r in history[:LEAK_READINGS]:   # only the current uninterrupted run of the pump
         if (r.pump_state != "ON" or r.return_flow_lpm is None or newer - r.recorded_at > MAX_GAP
-                or not delivering(r.pressure, r.flow_rate, r.return_flow_lpm)):
+                or not delivering(r.pressure, r.flow_rate, r.return_flow_lpm)
+                or _pressure_blind(device, r.pressure, r.flow_rate, r.return_flow_lpm) != blind):
             break
         samples.append(leak_sample(r))
         newer = r.recorded_at
@@ -191,18 +205,20 @@ def _leak(device, payload, tap_volume, history, now):
         del samples[-START_READINGS:]
     if not samples:
         return leak_estimate.Estimate()
-    return leak_estimate.evaluate(samples[::-1], device.pump_curve, device.leak_scale_usable,
+    return leak_estimate.evaluate(samples[::-1], None if blind else device.pump_curve, device.leak_scale_usable,
                                   device.leak_warn_lpm, device.leak_alarm_lpm)
 
 
-def _cooldown_active(device, alert_type, now):
-    minutes = current_app.config["ALERT_COOLDOWN_MINUTES"]
+def _cooldown_active(device, finding, now):
+    """True if this finding should not create an alert now: there is a recent open one, or the user marked
+    it as handled a short time ago. Marking does not silence critical findings and local stops: when they
+    come again it is something new that the user must see."""
+    since = now - timedelta(minutes=current_app.config["ALERT_COOLDOWN_MINUTES"])
+    recent = and_(Alert.acknowledged.is_(False), Alert.created_at >= since)
+    if finding.severity != CRITICAL and finding.type != "PUMP_LOCAL_STOP":
+        recent = or_(recent, Alert.acknowledged_at >= since)
     return db.session.query(Alert.id).filter(
-        Alert.device_id == device.id,
-        Alert.alert_type == alert_type,
-        Alert.acknowledged.is_(False),
-        Alert.created_at >= now - timedelta(minutes=minutes),
-    ).first() is not None
+        Alert.device_id == device.id, Alert.alert_type == finding.type, recent).first() is not None
 
 
 def process_reading(device, data):
@@ -230,7 +246,7 @@ def process_reading(device, data):
         recent = [] if rig_running else [p for (p,) in db.session.query(Reading.pressure)
                   .filter(Reading.device_id == device.id,
                           or_(Reading.pump_state.is_(None), Reading.pump_state != "OFF"))
-                  .order_by(Reading.recorded_at.desc()).limit(5)]
+                  .order_by(Reading.recorded_at.desc(), Reading.id.desc()).limit(5)]
         flowing_since = (_flowing_since(device, now, settings)
                          if payload["flow_rate"] >= settings.min_flow_lpm else None)
         # flow_rate is the TAP flow (sensor 1). The return line flows all the time
@@ -264,6 +280,7 @@ def process_reading(device, data):
             history, now, pump_safety.pressure_while_off(payload["pump_state"], payload["pressure"], device),
             lambda r: pump_safety.pressure_while_off(r.pump_state, r.pressure, device)),
         local_stop_reason=payload["local_stop_reason"],
+        pressure_fault=payload["pressure_fault"],
     )
 
     leak_detected = any(f.type != "LEAK_SUSPECTED" for f in leak_findings)
@@ -297,7 +314,7 @@ def process_reading(device, data):
 
     new_alerts = []
     for f in findings:
-        if _cooldown_active(device, f.type, now):
+        if _cooldown_active(device, f, now):
             continue
         alert = Alert(device_id=device.id, reading_id=reading.id, alert_type=f.type,
                       severity=f.severity, message=f.message, created_at=now)

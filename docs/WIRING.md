@@ -119,8 +119,10 @@ and the 24 V wires.
 - **Supply voltage:** the output of such sensors usually depends on their supply voltage ⚠. The 5V/VIN pin of an ESP32
   board powered by USB can be about 4.7 V because of a diode, which means about 6 % error. Use a proper 5 V supply
   (the 24→5 V converter), or calibrate with the final wiring.
-- **If the cable breaks**, the pin floats and the reading is random. While water flows this is not a dry run, so the
-  pump does not stop; the server does not detect a broken pressure sensor yet.
+- **If the sensor is not connected** (cable off, no 5 V), the voltage is far below the 0.5 V of an empty pipe. After three
+  such readings the board reports `pressure_fault`, the display shows "Pressure: no sensor" and the server gives the warning
+  `PRESSURE_SENSOR_FAULT`. The leak is then estimated with the load cell only. A loose cable can also float to a
+  believable voltage ⚠; that cannot be noticed.
 
 ### 2.3 Pump relay (decided 2026-12-22, instead of a MOSFET)
 The pump is only switched on and off, so a relay is enough. A relay cannot control the speed and is not made for
@@ -191,6 +193,8 @@ According to the page: 5 V supply, address **0x3F**, pin order GND VCC SDA SCL.
    and password to the same file yourself (2.4 GHz network).
 2. Flash with `venv/Scripts/python.exe tools/flash_esp32.py` (add `--relay high` or `--relay low` once the trigger level is
    known). The tool shows the first output of the board. Look for `Pressure zero: 0.5xx V`.
+   If the board prints `NOT SAVED: the settings memory is full` (it was used in another project), flash once with
+   `--clear-settings`. This also deletes a stored load cell calibration.
 3. Start the pump from the website. With the taps closed, expect about 0.2–0.3 bar and a return flow of about 5–8 L/min
    (from the simulator ⚠).
 4. **Flow sensors:** fill exactly 1 L from the tap into a measuring cup, note the counted litres and correct
@@ -216,13 +220,16 @@ According to the page: 5 V supply, address **0x3F**, pin order GND VCC SDA SCL.
 | Situation | Who notices | What happens |
 |---|---|---|
 | Pump on, no pressure and no flow (6 s) | **Board**, even without the server | Pump stops; the server gets `local_stop_reason: DRY_RUN` |
-| The same | Server (`PUMP_NO_PRESSURE`) | Critical alert + OFF command |
+| Pump on, no contact with the server for 30 s | **Board** | Pump stops, because nobody would notice a leak; the server gets `local_stop_reason: NO_SERVER` later |
+| Pump on, no pressure and no flow | Server (`PUMP_NO_PRESSURE`) | Critical alert + OFF command |
 | Tank below `tank_min_l` | Server (`TANK_LOW`) | Critical alert + OFF (if the level is known) |
 | Leak of 1.4 L/min or more | Server (`LEAK_DETECTED`) | Critical alert + OFF, if `auto_pump_stop` is on |
 | Pump "off" but still pressure | Server (`PUMP_NOT_STOPPED`) | Warning |
+| Pressure sensor not connected | Board + server (`PRESSURE_SENSOR_FAULT`) | Warning; the pressure is not used for the leak estimate |
 | Load cell cannot be read | Server (`LOAD_CELL_FAULT`) | Warning; the estimate is used |
 
-The pump is **never started automatically**; it needs a command from the website.
+The pump is **never started automatically**; it needs a command from the website. A start command that does not reach the
+board within 30 s is dropped.
 
 ## 5. Limits of the leak estimate
 - The flow sensors read 0 below about 1 L/min. A tap that is only just open looks like a small leak; the system warns but

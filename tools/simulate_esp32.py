@@ -28,6 +28,7 @@ Scenarios:
   dry_run        water goes to a container; the tank empties until the pump runs dry
   pump_fail      the pump is ON but does not deliver anything (e.g. broken driver)
   load_cell_fault  (with --load-cell) the load cell starts reporting garbage, then nothing
+  pressure_fault   the cable of the pressure sensor comes off while the pump runs
 """
 import argparse
 import json
@@ -94,6 +95,7 @@ class Rig:
         self.tap_open = False
         self.leak_open = False
         self.load_cell_mode = "ok"         # ok / garbage / missing
+        self.pressure_sensor_ok = True
         self._carry = [0.0, 0.0]           # fractional pulses of sensor 1 and 2
         self._no_pressure_s = 0.0
         self.local_stop_reason = None
@@ -136,7 +138,7 @@ class Rig:
             self.tank_l = max(0.0, self.tank_l - (q_tap + q_leak) / 60.0 * dt)
         tap_lpm, tap_l = self._flow_sensor(0, q_tap, dt)
         ret_lpm, ret_l = self._flow_sensor(1, q_ret, dt)
-        pressure = max(0.0, p + self.rng.gauss(0, 0.004))
+        pressure = max(0.0, p + self.rng.gauss(0, 0.004)) if self.pressure_sensor_ok else 0.0
         # local dry-run protection, like the firmware
         self.local_stop_reason = None
         if self.pump_on and pressure < DRY_P_BAR and tap_lpm < NO_FLOW_LPM and ret_lpm < NO_FLOW_LPM:
@@ -155,6 +157,8 @@ class Rig:
         }
         if self.load_cell:
             body["tank_weight_g"] = self._weight()
+        if not self.pressure_sensor_ok:
+            body["pressure_fault"] = True
         if self.local_stop_reason:
             body["local_stop_reason"] = self.local_stop_reason
         return body
@@ -175,6 +179,8 @@ def apply_scenario(rig, scenario, step):
         rig.pump_broken = step >= 3
     elif scenario == "load_cell_fault":
         rig.load_cell_mode = "ok" if step < 4 else ("garbage" if step < 8 else "missing")
+    elif scenario == "pressure_fault":
+        rig.pressure_sensor_ok = step < 4
 
 
 def call(url, key, method="GET", body=None):
@@ -195,7 +201,7 @@ def main(argv=None):
     p.add_argument("--offline", action="store_true", help="do not contact a server, print the physics only")
     p.add_argument("--scenario", default="normal",
                    choices=["normal", "tap_use", "leak", "leak_with_tap", "dry_run", "pump_fail",
-                            "load_cell_fault"])
+                            "load_cell_fault", "pressure_fault"])
     p.add_argument("--destination", choices=["tank", "container"], default=None,
                    help="where tap/leak water goes (default: container, like the real rig)")
     p.add_argument("--tank", type=float, default=None, help="litres in the tank at start (default 10; 2 for dry_run)")

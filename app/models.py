@@ -305,7 +305,8 @@ class ValveCommand(db.Model):
 
 class PumpCommand(db.Model):
     """A command for the pump (AW500S, on/off).
-    Flow: PENDING -> SENT (delivered to ESP32) -> EXECUTED / FAILED, or SUPERSEDED by a newer command."""
+    Flow: PENDING -> SENT (delivered to ESP32) -> EXECUTED / FAILED, SUPERSEDED by a newer command,
+    or EXPIRED (an ON that was not confirmed in time)."""
 
     __tablename__ = "pump_commands"
 

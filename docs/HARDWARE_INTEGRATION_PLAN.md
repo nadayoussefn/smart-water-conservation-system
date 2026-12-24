@@ -111,6 +111,8 @@ water ran back into the tank, its weight would not change.
 - Dry-run protection: pump on, pressure and both flows ~0 for some seconds → stop and alert.
 - The pump stops at a low tank level. A load cell that cannot be read falls back to the estimate with a warning.
 - Pump runtime and energy (22 W).
+- Added 2026-12-24: an ON command expires after 30 s; the board stops the pump after 30 s without the server; a
+  disconnected pressure sensor gives a warning instead of a false leak.
 
 ### Phase 4 — Simulator, firmware and wiring
 

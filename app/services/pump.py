@@ -4,14 +4,19 @@ The ESP32 receives the newest open command in the response to each reading (or
 by polling /api/device/commands) and confirms it with
 /api/device/commands/<id>/ack. Flow: PENDING -> SENT -> EXECUTED / FAILED,
 or SUPERSEDED when a newer command replaces one that was not executed yet.
+An ON command that the board did not confirm in time becomes EXPIRED: otherwise the
+pump would start by surprise when the board is back online. OFF never expires.
 
 The pump is never switched ON automatically: after an automatic stop a person
 has to check the rig and start it again from the app."""
+from datetime import timedelta
+
 from ..extensions import db
 from ..models import PumpCommand, utcnow
 
 OPEN_STATUSES = ("PENDING", "SENT")
 VALID_COMMANDS = ("ON", "OFF")
+ON_EXPIRES_AFTER = timedelta(seconds=30)
 
 
 def queue_command(device, command, source, reason=None, user_id=None):
@@ -28,17 +33,29 @@ def queue_command(device, command, source, reason=None, user_id=None):
     return cmd
 
 
-def open_command(device):
+def _newest_open(device):
     return (PumpCommand.query
             .filter(PumpCommand.device_id == device.id, PumpCommand.status.in_(OPEN_STATUSES))
             .order_by(PumpCommand.id.desc())
             .first())
 
 
+def _expired(cmd):
+    return cmd.command == "ON" and utcnow() - cmd.created_at > ON_EXPIRES_AFTER
+
+
+def open_command(device):
+    cmd = _newest_open(device)
+    return None if cmd is None or _expired(cmd) else cmd
+
+
 def deliver_command(device):
     """Return the command the ESP32 should run now (resent until acknowledged)."""
-    cmd = open_command(device)
+    cmd = _newest_open(device)
     if cmd is None:
+        return None
+    if _expired(cmd):
+        cmd.status = "EXPIRED"
         return None
     if cmd.status == "PENDING":
         cmd.status = "SENT"
