@@ -1,7 +1,7 @@
 /*
   Smart Water Conservation System - ESP32 node, firmware 2.x (test rig)
 
-  Rig: 10 L demijohn -> AW500S 24 V pump -> pressure sensor -> branch 1: flow sensor 1 + tap
+  Rig: 5 L jug -> AW500S 24 V pump -> pressure sensor -> branch 1: flow sensor 1 + tap
        -> branch 2: leak tap (no sensor) -> flow sensor 2 on the always-open return line -> tank.
   Wiring, parts and calibration steps: docs/WIRING.md
 
@@ -216,7 +216,7 @@ bool readTankWeight(float& grams) {
 
 void loadCellCommands() {
   // Serial monitor (115200), in this order:
-  //   t       tare with the EMPTY demijohn on the scale (then grams = water, server tank_empty_weight_g = 0)
+  //   t       tare with the EMPTY jug on the scale (then grams = water, server tank_empty_weight_g = 0)
   //   c 2000  add a known weight, here 2000 g, next to it and calibrate
   //   p       print the weight
   if (!Serial.available()) return;

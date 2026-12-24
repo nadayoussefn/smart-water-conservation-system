@@ -56,7 +56,7 @@ class User(db.Model):
 
 class Device(db.Model):
     """One ESP32 node: tap flow sensor, return-line flow sensor, pressure sensor,
-    AW500S pump (on/off) and optionally a load cell under the 10 L tank."""
+    AW500S pump (on/off) and optionally a load cell under the tank."""
 
     __tablename__ = "devices"
 
@@ -86,7 +86,7 @@ class Device(db.Model):
     # Flow below this counts as "no flow" for the pump checks (YF-S201 reads 0 below ~1 L/min).
     no_flow_lpm = db.Column(db.Float, default=0.5, server_default="0.5", nullable=False)
 
-    # Tank (10 L demijohn). Scenario A = estimate, scenario B = load cell.
+    # Tank (the rig uses a 5 L jug, set by tools/register_device.py). Scenario A = estimate, scenario B = load cell.
     water_destination = db.Column(db.String(10), default="unknown", server_default="unknown",
                                   nullable=False)  # tank / container / unknown
     tank_capacity_l = db.Column(db.Float, default=10.0, server_default="10", nullable=False)

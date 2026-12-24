@@ -8,7 +8,7 @@ tests are run, the result is reported and the next phase waits for approval.
 ## 1. The rig
 
 ```
-[10 L tank] → [AW500S pump] → [pressure sensor] → main line
+[5 L tank] → [AW500S pump] → [pressure sensor] → main line
                                  ├─ 1st outlet → [flow sensor 1, YF-S201] → normal tap → container
                                  ├─ 2nd outlet → leak tap (no sensor) → container
                                  └─ line goes on → [flow sensor 2, YF-S201] → tank (return line, always open)
@@ -20,7 +20,7 @@ tests are run, the result is reported and the next phase waits for approval.
 | YF-S201 × 2 | 1–30 L/min, pulse output (~450 pulses/L, to be calibrated) |
 | DN10 pressure sensor | 5 V supply, 0.5–4.5 V output, 0–1.2 MPa (0–12 bar) |
 | AW500S pump | 24 V, 920 mA, 22 W, **2 wires (+/−)** → on/off only |
-| Tank | 10 L flat demijohn |
+| Tank | **5 L jug** (2026-12-24; before: 10 L demijohn). Water for about 1 minute with the tap fully open |
 | Load cell | 20 kg bar type with an HX711 board, under the tank |
 | Display | 20x4 LCD, I2C, 5 V |
 

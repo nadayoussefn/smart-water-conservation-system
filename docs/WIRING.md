@@ -9,7 +9,7 @@ Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 ## 1. Water line
 
 ```
- 10 L tank ──► AW500S pump ──► pressure sensor ──┬──► flow sensor 1 ──► TAP ──► container
+  5 L tank ──► AW500S pump ──► pressure sensor ──┬──► flow sensor 1 ──► TAP ──► container
      ▲                                           │
      │                                           ├──► LEAK TAP (no sensor) ──► container
      │                                           │
@@ -20,10 +20,14 @@ Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 - The arrow on each flow sensor must point in the direction of the water.
 - The return line is always open, so the pump never works against a closed line.
 - **Tap and leak water go to a separate container** (decided 2026-12-23); only the return line goes back to the tank.
-  The container should hold at least 10 L and **must not touch the scale**. Server setting
-  `water_destination = container`; `tools/register_device.py` sets it together with `tank_level_source = load_cell`.
-- The tank empties quickly: in about 2 minutes with the tap fully open. Below 1.5 L the pump stops by itself; pour the
-  water from the container back into the tank and go on.
+  The container should hold at least 5 L and **must not touch the scale**. Server setting
+  `water_destination = container`; `tools/register_device.py` sets it together with `tank_level_source = load_cell`, `tank_capacity_l = 5` and
+  `tank_min_l = 1`. Run it again for a device that was added when the tank was 10 L (answer `n` to keep the key).
+- **The 5 L tank empties quickly** (simulated ⚠): about 1 minute with the tap fully open, 2 minutes with only the leak open,
+  50 seconds with both. Below 1 L the pump stops by itself; pour the water from the container back into the tank and go on.
+- The pump is assumed to suck air below about 0.5 L ⚠. Check it on the rig: if air comes earlier, raise `tank_min_l`.
+- The return line moves all the water of the tank about once in 45 seconds. Keep the end of the return hose under water and
+  away from the pump inlet, so that the pump does not suck in air bubbles.
 
 ## 2. Electrical connections
 
@@ -165,7 +169,8 @@ while the pump runs.
   and the display do not share it.
 
 ### 2.6 Load cell
-- A full tank weighs about 10.5 kg (10 L of water + empty demijohn ⚠) plus the platform. A **20 kg** bar load cell fits ⚠.
+- A full tank weighs about 5.3 kg (5 L of water + empty jug ⚠) plus the platform. A **10 kg** bar load cell is enough; a 20 kg
+  one works too.
 - The HX711 is powered from 3.3 V, so its DT signal fits the ESP32.
 - **The hoses must not pull on the scale.** Leave the hoses to and from the tank loose and fix them somewhere outside the
   scale. A tight hose falsifies the weight and therefore the leak amount.
@@ -209,6 +214,8 @@ According to the page: 5 V supply, address **0x3F**, pin order GND VCC SDA SCL.
 6. **Leak estimate (about 3 minutes):** with the pump running, start `venv/Scripts/python.exe tools/calibrate_leak.py`
    (texts in Turkish). With the **leak tap closed** it asks you to hold the normal tap closed, half open and fully open.
    Calibrate the flow sensors (step 4) **first**, and repeat this step after changing the pump or a sensor.
+   - The tank does not last for the whole calibration (about 5 L). Before the last position the tool asks you to close the tap
+     and pour the water back.
    - **Checking the accuracy:** collect the leak water in a measuring cup for 1 minute and compare it with the display.
    - Do this step even if the load cell is calibrated: the load cell measures the amount more exactly, the pump curve
      reacts faster. The system uses both and lets them confirm each other for an early stop.

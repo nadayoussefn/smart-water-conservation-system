@@ -3,7 +3,7 @@
     python tools/simulate_esp32.py --key swk_... --scenario leak
     python tools/simulate_esp32.py --offline --scenario dry_run --load-cell     # no server, physics only
 
-Rig: 10 L demijohn -> AW500S pump -> pressure sensor -> branch 1: flow sensor 1 + tap
+Rig: 5 L jug -> AW500S pump -> pressure sensor -> branch 1: flow sensor 1 + tap
      -> branch 2: leak tap (no sensor) -> flow sensor 2 on the always-open return line -> tank.
 
 Physics (simple but honest):
@@ -12,10 +12,10 @@ Physics (simple but honest):
     point where the pump curve meets the total demand (found by bisection).
   * YF-S201: ~450 pulses per litre, whole pulses only, ~3 % scatter, reads 0 below ~1 L/min.
   * Pressure sensor: small noise, never below 0.
-  * Tank: 10 L. Water from the return line always goes back. Tap and leak water go back too
+  * Tank: 5 L. Water from the return line always goes back. Tap and leak water go back too
     when --destination tank, or are lost when --destination container. Below ~0.5 L the pump
     sucks air: pressure and flow collapse (dry run).
-  * --load-cell adds tank_weight_g (empty demijohn weight + water, with noise).
+  * --load-cell adds tank_weight_g (empty jug weight + water, with noise).
 
 Like the real board, the simulator obeys ON/OFF commands from the server, acknowledges them,
 and stops the pump by itself after DRY_RUN_S seconds without pressure (local_stop_reason).
@@ -49,9 +49,9 @@ K_LEAK = 4.0
 
 PULSES_PER_LITRE = 450.0      # YF-S201 (F = 7.5 * Q)
 FLOW_SENSOR_MIN_LPM = 1.0     # below this the YF-S201 turbine does not turn reliably
-TANK_CAPACITY_L = 10.0
+TANK_CAPACITY_L = 5.0
 DRY_SUCTION_L = 0.5           # below this the pump sucks air
-EMPTY_DEMIJOHN_G = 450.0
+EMPTY_TANK_G = 300.0
 DRY_RUN_S = 6.0               # local protection on the board (same as the server default)
 DRY_P_BAR = 0.05
 NO_FLOW_LPM = 0.5
@@ -129,7 +129,7 @@ class Rig:
             return None
         if self.load_cell_mode == "garbage":
             return round(self.rng.choice([-8000.0, 65000.0]), 1)
-        return round(EMPTY_DEMIJOHN_G + self.tank_l * 1000.0 + self.rng.gauss(0, 15), 1)
+        return round(EMPTY_TANK_G + self.tank_l * 1000.0 + self.rng.gauss(0, 15), 1)
 
     def step(self, dt):
         p, q_tap, q_leak, q_ret = self.hydraulics()
@@ -204,7 +204,7 @@ def main(argv=None):
                             "load_cell_fault", "pressure_fault"])
     p.add_argument("--destination", choices=["tank", "container"], default=None,
                    help="where tap/leak water goes (default: container, like the real rig)")
-    p.add_argument("--tank", type=float, default=None, help="litres in the tank at start (default 10; 2 for dry_run)")
+    p.add_argument("--tank", type=float, default=None, help="litres in the tank at start (default 5; 2 for dry_run)")
     p.add_argument("--load-cell", action="store_true", help="also send tank_weight_g")
     p.add_argument("--interval", type=float, default=2.0, help="seconds between readings (real time)")
     p.add_argument("--steps", type=int, default=30)

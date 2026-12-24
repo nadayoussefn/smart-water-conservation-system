@@ -47,15 +47,15 @@ The test rig has no valve and no wetness sensor. It has a **pump** (on/off), **t
 | `pump_off_max_pressure_bar` | 0.08 | Pump off and above this = pump did not stop |
 | `no_flow_lpm` | 0.5 | Below this = no flow |
 | `water_destination` | `unknown` | Where tap and leak water goes: `tank` / `container` / `unknown` |
-| `tank_capacity_l` | 10 | Tank size |
-| `tank_min_l` | 1.5 | The pump stops below this |
+| `tank_capacity_l` | 10 (rig: **5**) | Tank size |
+| `tank_min_l` | 1.5 (rig: **1**) | The pump stops below this |
 | `tank_level_source` | `estimate` | `estimate` (calculated) / `load_cell` (measured) |
 | `tank_empty_weight_g` | 0 | Weight of the empty tank, if the scale was not tared with it |
 | `tank_mismatch_l` | 1 | Warn when load cell and estimate differ by more than this |
 | `leak_warn_lpm` | 0.6 | Estimated leak that gives a warning |
 | `leak_alarm_lpm` | 1.4 | Estimated leak that stops the pump |
 
-`tools/register_device.py` sets `container` and `load_cell`, because the rig is built that way.
+`tools/register_device.py` sets `container`, `load_cell`, 5 L and 1 L, because the rig is built that way.
 `min_pressure_bar` is **0** (off) for new devices instead of 1.0: the pump reaches about 0.5 bar at most.
 
 **New alert types**: `PUMP_NO_PRESSURE` (critical), `TANK_LOW` (critical), `PUMP_NOT_STOPPED`,

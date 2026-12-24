@@ -4,7 +4,8 @@
     venv/Scripts/python.exe tools/calibrate_leak.py --server http://localhost:5000
 
 Pompa çalışırken ve KAÇAK MUSLUĞU KAPALIYKEN, normal musluk üç konumda ölçülür: kapalı, yarım açık, tam açık.
-Musluk suyu ayrı kaba gittiği için depo dolu, kap boş başlamalı (yaklaşık 5 litre harcar).
+Musluk suyu ayrı kaba gider: depo dolu (5 litre), kap boş başlamalı. Toplam yaklaşık 5 litre harcadığı için
+son adımdan önce kaptaki suyu depoya geri dökmeniz istenir; yoksa su biter ve pompa durur.
 Akış sensörü, basınç sensörü ya da pompa değişirse tekrar yapılmalı. Site hesabının şifresi sorulur, saklanmaz.
 """
 import argparse
@@ -58,12 +59,14 @@ def main():
         device = choose(request(server, token, "GET", "/api/devices")["devices"])
         if not device["online"] or device["pump_state"] != "ON":
             raise Stop("Cihaz çevrimiçi ve pompa ÇALIŞIYOR olmalı. Pompayı siteden açıp tekrar deneyin.")
-        print("\nDeponun dolu, su kabının boş olduğundan emin olun: ölçüm yaklaşık 5 litre su harcar.")
+        print("\nDeponun dolu (5 litre), su kabının boş olduğundan emin olun.")
         input("KAÇAK MUSLUĞUNU TAMAMEN KAPATIN ve kalibrasyon bitene kadar açmayın. Hazırsa Enter'a basın.")
         url = f"/api/devices/{device['id']}/leak-calibration"
         request(server, token, "POST", url, {"action": "start"})
         for step in STEPS:
-            input(f"\n{step} konuma getirin, sonra Enter'a basın.")
+            if step is STEPS[-1]:
+                input("\nMusluğu KAPATIN, kaptaki suyu depoya geri dökün, sonra Enter'a basın.")
+            input(f"\n{step} konuma getirin ve hemen Enter'a basın.")
             before = request(server, token, "GET", url)["readings"]
             time.sleep(args.seconds)
             state = request(server, token, "GET", url)
@@ -74,7 +77,7 @@ def main():
         curve = request(server, token, "POST", url, {"action": "finish"})["curve"]
         url = None
         print(f"\nTAMAM: {curve['readings']} ölçüm kullanıldı, ölçümlerin dağılımı {curve['spread_lpm']:.2f} L/dk.")
-        print("Musluğu kapatın. Kaçak musluğunu biraz açıp ekranda ya da sitede kaçak uyarısını deneyin.")
+        print("Musluğu kapatın ve kaptaki suyu depoya geri dökün. Kaçak musluğunu biraz açıp ekranda ya da sitede kaçak uyarısını deneyin.")
         return 0
     except (Stop, urllib.error.URLError, TimeoutError) as e:
         print("\nSORUN:", e)

@@ -235,7 +235,7 @@ python tools/simulate_esp32.py --key swk_xxx --scenario leak   # or normal | tap
 python tools/simulate_esp32.py --offline --scenario dry_run --load-cell   # physics only, no server
 ```
 
-The simulator models the test rig (AW500S pump curve, two flow sensors, 10 L tank).
+The simulator models the test rig (AW500S pump curve, two flow sensors, 5 L tank).
 The old random simulator (firmware 1.x, valve) is kept as `tools/simulate_esp32_legacy.py`.
 
 ## 10. ESP32 firmware
