@@ -54,7 +54,7 @@ def test_payload_has_the_v2_fields():
     body = sim.Rig(seed=3, load_cell=True).step(2.0)
     assert set(body) >= {"tap_flow_lpm", "return_flow_lpm", "pressure", "tap_volume_l",
                          "return_volume_l", "pump_state", "tank_weight_g", "firmware"}
-    assert body["tank_weight_g"] == pytest.approx(sim.EMPTY_DEMIJOHN_G + 10000, abs=80)
+    assert body["tank_weight_g"] == pytest.approx(sim.EMPTY_TANK_G + 5000, abs=80)
 
 
 def test_water_returns_to_tank_or_is_lost_to_container():
@@ -64,8 +64,8 @@ def test_water_returns_to_tank_or_is_lost_to_container():
         rig.tap_open = True
         for _ in range(10):
             rig.step(2.0)
-    assert kept.tank_l == 10.0
-    assert 8.0 < lost.tank_l < 9.0   # ~3.6 L/min tap for 20 s
+    assert kept.tank_l == 5.0
+    assert 3.0 < lost.tank_l < 4.0   # ~3.6 L/min tap for 20 s
 
 
 def test_empty_tank_runs_dry_and_board_stops_the_pump_locally():
@@ -86,7 +86,7 @@ def test_load_cell_fault_modes():
         sim.apply_scenario(rig, "load_cell_fault", step)
         body = rig.step(2.0)
         if step < 4:
-            assert 10000 < body["tank_weight_g"] < 11000
+            assert 5000 < body["tank_weight_g"] < 5600
         elif step < 8:
             assert body["tank_weight_g"] in (-8000.0, 65000.0)
         else:
@@ -143,7 +143,7 @@ def test_simulated_leak_gives_a_warning_without_calibration(client, device):
 def test_simulated_load_cell_stops_pump_before_dry_run(client, user, device):
     device_id, key = device
     client.patch(f"/api/devices/{device_id}", headers=user, json={"settings": {
-        "tank_level_source": "load_cell", "tank_empty_weight_g": sim.EMPTY_DEMIJOHN_G,
+        "tank_level_source": "load_cell", "tank_empty_weight_g": sim.EMPTY_TANK_G,
         "water_destination": "container"}})
     rig = sim.Rig(destination="container", tank_l=2.2, load_cell=True, seed=10)
     replies = run_against_api(client, key, rig, 25, "dry_run")
@@ -153,10 +153,18 @@ def test_simulated_load_cell_stops_pump_before_dry_run(client, user, device):
     assert "PUMP_NO_PRESSURE" not in types
 
 
+def test_simulated_pressure_sensor_fault_is_a_warning_and_the_pump_runs_on(client, user, device):
+    _, key = device
+    rig = sim.Rig(seed=12)
+    replies = run_against_api(client, key, rig, 12, "pressure_fault")
+    types = {f["type"] for r in replies for f in r["findings"]}
+    assert types == {"PRESSURE_SENSOR_FAULT"} and rig.pump_on is True
+
+
 def test_simulated_load_cell_fault_is_reported(client, user, device):
     device_id, key = device
     client.patch(f"/api/devices/{device_id}", headers=user, json={"settings": {
-        "tank_level_source": "load_cell", "tank_empty_weight_g": sim.EMPTY_DEMIJOHN_G}})
+        "tank_level_source": "load_cell", "tank_empty_weight_g": sim.EMPTY_TANK_G}})
     replies = run_against_api(client, key, sim.Rig(load_cell=True, seed=11), 10, "load_cell_fault")
     assert all(r["tank_source"] == "load_cell" for r in replies[:4])
     assert any(f["type"] == "LOAD_CELL_FAULT" for r in replies[4:] for f in r["findings"])

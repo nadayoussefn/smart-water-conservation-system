@@ -8,7 +8,7 @@ tests are run, the result is reported and the next phase waits for approval.
 ## 1. The rig
 
 ```
-[10 L tank] → [AW500S pump] → [pressure sensor] → main line
+[5 L tank] → [AW500S pump] → [pressure sensor] → main line
                                  ├─ 1st outlet → [flow sensor 1, YF-S201] → normal tap → container
                                  ├─ 2nd outlet → leak tap (no sensor) → container
                                  └─ line goes on → [flow sensor 2, YF-S201] → tank (return line, always open)
@@ -16,11 +16,11 @@ tests are run, the result is reported and the next phase waits for approval.
 
 | Part | Details |
 |---|---|
-| ESP32 | 38-pin board with ESP-32U module, needs an external antenna |
+| ESP32 | 30-pin board (ESP32 DevKit V1 type), micro USB, antenna on the module |
 | YF-S201 × 2 | 1–30 L/min, pulse output (~450 pulses/L, to be calibrated) |
 | DN10 pressure sensor | 5 V supply, 0.5–4.5 V output, 0–1.2 MPa (0–12 bar) |
 | AW500S pump | 24 V, 920 mA, 22 W, **2 wires (+/−)** → on/off only |
-| Tank | 10 L flat demijohn |
+| Tank | **5 L jug** (2026-12-24; before: 10 L demijohn). Water for about 1 minute with the tap fully open |
 | Load cell | 20 kg bar type with an HX711 board, under the tank |
 | Display | 20x4 LCD, I2C, 5 V |
 
@@ -111,6 +111,8 @@ water ran back into the tank, its weight would not change.
 - Dry-run protection: pump on, pressure and both flows ~0 for some seconds → stop and alert.
 - The pump stops at a low tank level. A load cell that cannot be read falls back to the estimate with a warning.
 - Pump runtime and energy (22 W).
+- Added 2026-12-24: an ON command expires after 30 s; the board stops the pump after 30 s without the server; a
+  disconnected pressure sensor gives a warning instead of a false leak.
 
 ### Phase 4 — Simulator, firmware and wiring
 

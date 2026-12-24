@@ -4,6 +4,7 @@
     venv/Scripts/python.exe tools/register_device.py --server http://localhost:5000
 
 Asks for the e-mail and password of your website account (create the account on the website first).
+If the device is already in your account, its rig settings (tank size and so on) are updated too.
 The password is not shown or saved. The server address and the device key go into
 esp32/smart_water_node/secrets.h; the WiFi name and password already in that file are kept.
 """
@@ -17,8 +18,10 @@ import urllib.error
 import urllib.request
 
 ONLINE = "https://smart-water-backend-0581.onrender.com"
-# How the test rig is built: the load cell weighs the tank, tap and leak water go to a separate container.
-RIG_SETTINGS = {"water_destination": "container", "tank_level_source": "load_cell"}
+# How the test rig is built: a 5 L jug on the load cell; tap and leak water go to a separate container.
+# At 1 L the pump stops. It would suck air at about 0.5 L (assumed, check it on the rig).
+RIG_SETTINGS = {"water_destination": "container", "tank_level_source": "load_cell",
+                "tank_capacity_l": 5, "tank_min_l": 1}
 SKETCH = pathlib.Path(__file__).resolve().parents[1] / "esp32" / "smart_water_node"
 
 
@@ -45,9 +48,12 @@ def get_key(server, token, uid, name):
         raise RuntimeError(reply.get("error", f"HTTP {status}"))
     mine = [d for d in reply["devices"] if d["device_uid"] == uid]
     if mine:
-        print(f'The device "{uid}" is already in your account. A new key makes the key on the board invalid.')
+        status, reply = call(server, "PATCH", f"/api/devices/{mine[0]['id']}", {"settings": RIG_SETTINGS}, token)
+        if status != 200:
+            raise RuntimeError(reply.get("error", f"HTTP {status}"))
+        print(f'The device "{uid}" is already in your account; its rig settings were updated. A new key makes the key on the board invalid.')
         if input("Make a new key? (y/n) ").strip().lower() not in ("y", "yes", "e", "evet"):
-            raise RuntimeError("stopped, nothing was changed")
+            raise RuntimeError("stopped, the key was not changed")
         status, reply = call(server, "POST", f"/api/devices/{mine[0]['id']}/rotate-key", token=token)
         device_id = mine[0]["id"]
     else:

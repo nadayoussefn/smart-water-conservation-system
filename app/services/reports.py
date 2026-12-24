@@ -52,20 +52,13 @@ def _prev_bucket(d: date, period):
     return (d - timedelta(days=1)).replace(day=1)
 
 
-def _measured_day_fraction(day, first_reading, now):
-    """Part of this local day (0-1) that the device was measuring: from its first reading ever
-    until now. 1.0 for a normal finished day."""
-    day_start, day_end = local_midnight_utc(day), local_midnight_utc(day + timedelta(days=1))
-    seconds = (min(day_end, now) - max(day_start, first_reading)).total_seconds()
-    return max(0.0, seconds / (day_end - day_start).total_seconds())
-
-
 def consumption_report(device_ids, period="daily", count=7, baselines=None):
     """Buckets of water use for the given devices, newest last.
 
     baselines: {device_id: litres per day before the system}, or None for no savings.
-    Savings only count days on which the device sent readings, so days before it was
-    installed (or when it was switched off) are not reported as saved water."""
+    Savings only count the time the device was online (gaps between readings up to
+    DEVICE_OFFLINE_AFTER_SECONDS), so the time before it was installed or while it was
+    switched off is not reported as saved water."""
     if period not in PERIODS:
         raise ValueError("period must be daily, weekly or monthly")
     count = max(1, min(int(count), 366))
@@ -81,18 +74,21 @@ def consumption_report(device_ids, period="daily", count=7, baselines=None):
     buckets = OrderedDict()
     for s in starts:
         buckets[s] = {"liters": 0.0, "peak_flow_lpm": 0.0, "readings": 0, "alerts": 0, "baseline": 0.0}
-    measured_days = set()  # (device id, local date) with at least one reading
+    online = timedelta(seconds=current_app.config["DEVICE_OFFLINE_AFTER_SECONDS"])
+    previous = None  # (device id, time) of the reading before
 
     if device_ids:
         rows = (db.session.query(Reading.device_id, Reading.recorded_at, Reading.volume_liters, Reading.flow_rate)
                 .filter(Reading.device_id.in_(device_ids),
-                        Reading.recorded_at >= range_start, Reading.recorded_at < range_end))
+                        Reading.recorded_at >= range_start, Reading.recorded_at < range_end)
+                .order_by(Reading.device_id, Reading.recorded_at))
         for device_id, recorded_at, liters, flow in rows:
-            day = to_local(recorded_at).date()
-            b = buckets.get(_bucket_start(day, period))
+            b = buckets.get(_bucket_start(to_local(recorded_at).date(), period))
             if b is None:
                 continue
-            measured_days.add((device_id, day))
+            if baselines and previous and previous[0] == device_id and recorded_at - previous[1] <= online:
+                b["baseline"] += baselines[device_id] * ((recorded_at - previous[1]) / timedelta(days=1))
+            previous = (device_id, recorded_at)
             b["liters"] += liters or 0.0
             b["readings"] += 1
             b["peak_flow_lpm"] = max(b["peak_flow_lpm"], flow)
@@ -103,13 +99,6 @@ def consumption_report(device_ids, period="daily", count=7, baselines=None):
             b = buckets.get(_bucket_start(to_local(created_at).date(), period))
             if b is not None:
                 b["alerts"] += 1
-
-    if baselines and measured_days:
-        first_readings = dict(db.session.query(Reading.device_id, db.func.min(Reading.recorded_at))
-                              .filter(Reading.device_id.in_(device_ids)).group_by(Reading.device_id).all())
-        for device_id, day in measured_days:
-            buckets[_bucket_start(day, period)]["baseline"] += (
-                baselines[device_id] * _measured_day_fraction(day, first_readings[device_id], now))
 
     price = current_app.config["WATER_PRICE_PER_M3"]
     out = []

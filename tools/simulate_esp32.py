@@ -3,7 +3,7 @@
     python tools/simulate_esp32.py --key swk_... --scenario leak
     python tools/simulate_esp32.py --offline --scenario dry_run --load-cell     # no server, physics only
 
-Rig: 10 L demijohn -> AW500S pump -> pressure sensor -> branch 1: flow sensor 1 + tap
+Rig: 5 L jug -> AW500S pump -> pressure sensor -> branch 1: flow sensor 1 + tap
      -> branch 2: leak tap (no sensor) -> flow sensor 2 on the always-open return line -> tank.
 
 Physics (simple but honest):
@@ -12,10 +12,10 @@ Physics (simple but honest):
     point where the pump curve meets the total demand (found by bisection).
   * YF-S201: ~450 pulses per litre, whole pulses only, ~3 % scatter, reads 0 below ~1 L/min.
   * Pressure sensor: small noise, never below 0.
-  * Tank: 10 L. Water from the return line always goes back. Tap and leak water go back too
+  * Tank: 5 L. Water from the return line always goes back. Tap and leak water go back too
     when --destination tank, or are lost when --destination container. Below ~0.5 L the pump
     sucks air: pressure and flow collapse (dry run).
-  * --load-cell adds tank_weight_g (empty demijohn weight + water, with noise).
+  * --load-cell adds tank_weight_g (empty jug weight + water, with noise).
 
 Like the real board, the simulator obeys ON/OFF commands from the server, acknowledges them,
 and stops the pump by itself after DRY_RUN_S seconds without pressure (local_stop_reason).
@@ -28,6 +28,7 @@ Scenarios:
   dry_run        water goes to a container; the tank empties until the pump runs dry
   pump_fail      the pump is ON but does not deliver anything (e.g. broken driver)
   load_cell_fault  (with --load-cell) the load cell starts reporting garbage, then nothing
+  pressure_fault   the cable of the pressure sensor comes off while the pump runs
 """
 import argparse
 import json
@@ -48,9 +49,9 @@ K_LEAK = 4.0
 
 PULSES_PER_LITRE = 450.0      # YF-S201 (F = 7.5 * Q)
 FLOW_SENSOR_MIN_LPM = 1.0     # below this the YF-S201 turbine does not turn reliably
-TANK_CAPACITY_L = 10.0
+TANK_CAPACITY_L = 5.0
 DRY_SUCTION_L = 0.5           # below this the pump sucks air
-EMPTY_DEMIJOHN_G = 450.0
+EMPTY_TANK_G = 300.0
 DRY_RUN_S = 6.0               # local protection on the board (same as the server default)
 DRY_P_BAR = 0.05
 NO_FLOW_LPM = 0.5
@@ -94,6 +95,7 @@ class Rig:
         self.tap_open = False
         self.leak_open = False
         self.load_cell_mode = "ok"         # ok / garbage / missing
+        self.pressure_sensor_ok = True
         self._carry = [0.0, 0.0]           # fractional pulses of sensor 1 and 2
         self._no_pressure_s = 0.0
         self.local_stop_reason = None
@@ -127,7 +129,7 @@ class Rig:
             return None
         if self.load_cell_mode == "garbage":
             return round(self.rng.choice([-8000.0, 65000.0]), 1)
-        return round(EMPTY_DEMIJOHN_G + self.tank_l * 1000.0 + self.rng.gauss(0, 15), 1)
+        return round(EMPTY_TANK_G + self.tank_l * 1000.0 + self.rng.gauss(0, 15), 1)
 
     def step(self, dt):
         p, q_tap, q_leak, q_ret = self.hydraulics()
@@ -136,7 +138,7 @@ class Rig:
             self.tank_l = max(0.0, self.tank_l - (q_tap + q_leak) / 60.0 * dt)
         tap_lpm, tap_l = self._flow_sensor(0, q_tap, dt)
         ret_lpm, ret_l = self._flow_sensor(1, q_ret, dt)
-        pressure = max(0.0, p + self.rng.gauss(0, 0.004))
+        pressure = max(0.0, p + self.rng.gauss(0, 0.004)) if self.pressure_sensor_ok else 0.0
         # local dry-run protection, like the firmware
         self.local_stop_reason = None
         if self.pump_on and pressure < DRY_P_BAR and tap_lpm < NO_FLOW_LPM and ret_lpm < NO_FLOW_LPM:
@@ -155,6 +157,8 @@ class Rig:
         }
         if self.load_cell:
             body["tank_weight_g"] = self._weight()
+        if not self.pressure_sensor_ok:
+            body["pressure_fault"] = True
         if self.local_stop_reason:
             body["local_stop_reason"] = self.local_stop_reason
         return body
@@ -175,6 +179,8 @@ def apply_scenario(rig, scenario, step):
         rig.pump_broken = step >= 3
     elif scenario == "load_cell_fault":
         rig.load_cell_mode = "ok" if step < 4 else ("garbage" if step < 8 else "missing")
+    elif scenario == "pressure_fault":
+        rig.pressure_sensor_ok = step < 4
 
 
 def call(url, key, method="GET", body=None):
@@ -195,10 +201,10 @@ def main(argv=None):
     p.add_argument("--offline", action="store_true", help="do not contact a server, print the physics only")
     p.add_argument("--scenario", default="normal",
                    choices=["normal", "tap_use", "leak", "leak_with_tap", "dry_run", "pump_fail",
-                            "load_cell_fault"])
+                            "load_cell_fault", "pressure_fault"])
     p.add_argument("--destination", choices=["tank", "container"], default=None,
                    help="where tap/leak water goes (default: container, like the real rig)")
-    p.add_argument("--tank", type=float, default=None, help="litres in the tank at start (default 10; 2 for dry_run)")
+    p.add_argument("--tank", type=float, default=None, help="litres in the tank at start (default 5; 2 for dry_run)")
     p.add_argument("--load-cell", action="store_true", help="also send tank_weight_g")
     p.add_argument("--interval", type=float, default=2.0, help="seconds between readings (real time)")
     p.add_argument("--steps", type=int, default=30)

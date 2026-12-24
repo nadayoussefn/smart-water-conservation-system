@@ -54,10 +54,15 @@ def test_registers_and_keeps_wifi(client, user, run):
 
     settings = client.get("/api/devices", headers=user).get_json()["devices"][0]["settings"]
     assert settings["water_destination"] == "container" and settings["tank_level_source"] == "load_cell"
+    assert settings["tank_capacity_l"] == 5 and settings["tank_min_l"] == 1
 
-    # again: asks before replacing the key
+    # again: updates the rig settings and asks before replacing the key
+    device_id = client.get("/api/devices", headers=user).get_json()["devices"][0]["id"]
+    client.patch(f"/api/devices/{device_id}", headers=user, json={"settings": {"tank_capacity_l": 10}})
     code, same, _ = run(email, "password123", answer="n")
     assert code == 1 and key_of(same) == key
+    settings = client.get("/api/devices", headers=user).get_json()["devices"][0]["settings"]
+    assert settings["tank_capacity_l"] == 5
     code, text, _ = run(email, "password123", answer="y")
     assert code == 0 and key_of(text) != key
     assert client.get("/api/device/config", headers={"X-API-Key": key}).status_code == 401

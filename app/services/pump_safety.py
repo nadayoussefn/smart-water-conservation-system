@@ -14,7 +14,9 @@ TANK_LOW           critical  tank level (measured or estimated) below tank_min_l
 PUMP_NOT_STOPPED   warning   pump reported OFF, but pressure stayed up for dry_run_seconds
                              (driver stuck on?). Alert only.
 PUMP_LOCAL_STOP    warning   the board stopped the pump by itself (e.g. dry run while the
-                             server was unreachable) and reports why.
+                             server was unreachable, or no contact with the server) and reports why.
+PRESSURE_SENSOR_FAULT warning the board says the pressure sensor voltage is impossible (cable off,
+                             no 5 V). The pressure is then unknown and not used for the leak estimate.
 LOAD_CELL_FAULT    warning   scenario B selected, but the load cell reading is missing or
                              impossible; the estimate (scenario A) is used instead.
 TANK_LEVEL_MISMATCH warning  load cell and estimate differ by more than tank_mismatch_l.
@@ -38,6 +40,10 @@ from .leak_detection import CRITICAL, WARNING, Finding
 
 # A load-cell volume this far outside 0..capacity is treated as a fault, not as water.
 LOAD_CELL_TOLERANCE_L = 0.5
+
+# local_stop_reason values of the firmware, in words
+LOCAL_STOP_TEXT = {"DRY_RUN": "no pressure and no flow",
+                   "NO_SERVER": "no contact with the server, so a leak could not be noticed"}
 
 
 @dataclass
@@ -82,7 +88,8 @@ def tank_level(device, tank_weight_g, tap_volume_l, recent_load_cell_l: Iterable
 
 
 def check(pump_state, pressure, tap_flow, return_flow, settings, tank: TankLevel,
-          no_pressure_for_s=0.0, pressure_while_off_for_s=0.0, local_stop_reason=None):
+          no_pressure_for_s=0.0, pressure_while_off_for_s=0.0, local_stop_reason=None,
+          pressure_fault=False):
     """Return a list of Findings for the pump and the tank.
 
     no_pressure_for_s:        how long (s) the pump has been ON with ~0 pressure and flow
@@ -116,7 +123,14 @@ def check(pump_state, pressure, tap_flow, return_flow, settings, tank: TankLevel
     if local_stop_reason:
         findings.append(Finding(
             "PUMP_LOCAL_STOP", WARNING,
-            f"The board stopped the pump by itself: {local_stop_reason}"))
+            f"The board stopped the pump by itself: "
+            + (f"{LOCAL_STOP_TEXT[local_stop_reason]} ({local_stop_reason})"
+               if local_stop_reason in LOCAL_STOP_TEXT else local_stop_reason)))
+
+    if pressure_fault:
+        findings.append(Finding(
+            "PRESSURE_SENSOR_FAULT", WARNING,
+            "The pressure sensor gives no valid signal; check its cable and 5 V supply"))
 
     if tank.fault:
         findings.append(Finding(

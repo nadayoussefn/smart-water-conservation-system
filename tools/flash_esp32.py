@@ -4,6 +4,8 @@
     venv/Scripts/python.exe tools/flash_esp32.py --check      # only the checks, nothing is written
     ... --relay high|low      which level switches the pump relay ON (default: unknown = pump disabled)
     ... --no-wifi             flash even though the WiFi name/password are not filled in
+    ... --clear-settings      first empty the settings memory of the board (also forgets the load cell calibration);
+                              needed if the board was used in another project
     ... --port COM7           if more than one USB serial board is connected
 
 Needs: pip install esptool, Docker. WiFi and key come from esp32/smart_water_node/secrets.h and are never printed.
@@ -34,10 +36,10 @@ lib_deps =
     bogde/HX711@^0.7.5
 build_flags = -DPUMP_RELAY={relay}
 """
-BUILD = ("pip install -q --no-cache-dir platformio >/dev/null 2>&1; pio run -j 8 > /tmp/log 2>&1 "
+BUILD = ("pip install -q --no-cache-dir platformio > /tmp/log 2>&1 && pio run -j 8 > /tmp/log 2>&1 "
          "&& cp .pio/build/board/bootloader.bin .pio/build/board/partitions.bin .pio/build/board/firmware.bin "
          "/root/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin /proj/out/ "
-         "|| { grep -E 'rror' /tmp/log | head -20; exit 1; }")
+         "|| { echo 'PROBLEM: the build failed, nothing was written to the board. Last lines:'; tail -25 /tmp/log; exit 1; }")
 
 
 def find_board(wanted):
@@ -76,6 +78,7 @@ def main():
     ap.add_argument("--port")
     ap.add_argument("--relay", choices=RELAY, default="unknown")
     ap.add_argument("--no-wifi", action="store_true")
+    ap.add_argument("--clear-settings", action="store_true")
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
 
@@ -100,6 +103,9 @@ def main():
                         "-v", "swcs_pio_cache:/root/.platformio", "-w", "/proj",
                         "python:3.12-slim", "sh", "-c", BUILD], check=True)
         out = work / "out"
+        if args.clear_settings:
+            subprocess.run([sys.executable, "-m", "esptool", "--chip", "esp32", "--port", port,
+                            "erase-region", "0x9000", "0x5000"], check=True)   # the "nvs" partition
         print("flashing ...", flush=True)
         subprocess.run([sys.executable, "-m", "esptool", "--chip", "esp32", "--port", port, "--baud", "460800",
                         "write-flash", "0x1000", str(out / "bootloader.bin"), "0x8000", str(out / "partitions.bin"),

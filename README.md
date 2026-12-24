@@ -99,12 +99,13 @@ set `TEST_DATABASE_URL=mysql+mysqlconnector://user:pass@localhost/empty_test_db`
 ```json
 { "tap_flow_lpm": 2.1, "return_flow_lpm": 6.4, "pressure": 0.27,
   "tap_volume_l": 0.07, "return_volume_l": 0.21, "pump_state": "ON",
-  "tank_weight_g": 8150, "rssi": -61, "firmware": "2.2.0" }
+  "tank_weight_g": 8150, "rssi": -61, "firmware": "2.4.0" }
 ```
 Only `tap_flow_lpm` (old name `flow_rate`) and `pressure` are required. `tap_volume_l` (old name
 `volume_liters`) = water counted by the tap sensor since the previous report (if omitted, it is
 estimated from flow × time). Only tap water counts as consumption; return-line water goes back to
-the tank. `local_stop_reason` tells that the board stopped the pump by itself.
+the tank. `local_stop_reason` tells that the board stopped the pump by itself (`DRY_RUN`, `NO_SERVER`).
+`"pressure_fault": true` (with `"pressure": 0`) tells that the pressure sensor gives no valid signal.
 
 Response `201`:
 ```json
@@ -115,7 +116,8 @@ Response `201`:
   "server_time": "2026-12-17T11:24:52Z" }
 ```
 `command` is `null` when there is nothing to do. A command is re-sent with every
-response until the board acknowledges it.
+response until the board acknowledges it. An `ON` command that is not acknowledged within 30 s becomes
+`EXPIRED`, so the pump cannot start by surprise when the board comes back online. `OFF` never expires.
 
 | Method & path | Purpose |
 |---|---|
@@ -146,7 +148,7 @@ response until the board acknowledges it.
 | `POST /api/devices/<id>/rotate-key` | new API key (old one stops working) |
 | `POST /api/devices/<id>/pump` | `{"action": "ON" \| "OFF"}` manual control → `202` |
 | `POST /api/devices/<id>/tank` | `{"volume_l": 10}` water in the tank after filling it (not needed with a load cell) |
-| `GET /api/devices/<id>/pump-commands` | command history (`PENDING → SENT → EXECUTED/FAILED`, or `SUPERSEDED`) |
+| `GET /api/devices/<id>/pump-commands` | command history (`PENDING → SENT → EXECUTED/FAILED`, `SUPERSEDED` or `EXPIRED`) |
 | `GET` / `POST /api/devices/<id>/leak-calibration` | measure the pump for the leak estimate; use `tools/calibrate_leak.py` |
 | `GET /api/devices/<id>/readings` | `?limit=100&offset=0&since=…&until=…` newest first |
 | `GET /api/devices/<id>/status` | online, last seen, uptime % (`?hours=24`), pending command, pump runtime and energy, tank |
@@ -184,8 +186,8 @@ Pump, tank and load cell settings: `docs/API_CHANGES.md`.
 
 Report buckets contain `liters`, `cubic_meters`, `cost`, `peak_flow_lpm`,
 `readings`, `alerts`, and when a baseline is set `baseline_liters`,
-`saved_liters`, `saved_percent`, `saved_cost`. Savings only count days with readings;
-the first day and today count for the part of the day that was measured. Price comes from `WATER_PRICE_PER_M3`.
+`saved_liters`, `saved_percent`, `saved_cost`. Savings only count the time the
+device was online: with a baseline of 24 L per day, 2 hours of measuring are compared with 2 L. Price comes from `WATER_PRICE_PER_M3`.
 
 ## 7. Leak detection rules
 
@@ -214,7 +216,9 @@ a leak of 1.8 L/min was always found and the error was typically below 0.2 L/min
 be measured on the rig.
 
 The same alert type is not repeated for a device within `ALERT_COOLDOWN_MINUTES`
-while it is unacknowledged, so users are not spammed every 2 seconds.
+while it is unacknowledged, so users are not spammed every 2 seconds. A warning that was marked as
+handled stays quiet for the same time, even if its cause lasts. Critical alerts and `PUMP_LOCAL_STOP`
+are created again at once, because they mean that something new happened.
 
 ## 8. Email alerts
 
@@ -227,11 +231,11 @@ turn emails off with `PATCH /api/auth/me {"notify_email": false}`.
 
 ```bash
 # 1. register + add a device (copy the api_key), then:
-python tools/simulate_esp32.py --key swk_xxx --scenario leak   # or normal | tap_use | leak_with_tap | dry_run | pump_fail | load_cell_fault
+python tools/simulate_esp32.py --key swk_xxx --scenario leak   # or normal | tap_use | leak_with_tap | dry_run | pump_fail | load_cell_fault | pressure_fault
 python tools/simulate_esp32.py --offline --scenario dry_run --load-cell   # physics only, no server
 ```
 
-The simulator models the test rig (AW500S pump curve, two flow sensors, 10 L tank).
+The simulator models the test rig (AW500S pump curve, two flow sensors, 5 L tank).
 The old random simulator (firmware 1.x, valve) is kept as `tools/simulate_esp32_legacy.py`.
 
 ## 10. ESP32 firmware
@@ -240,7 +244,7 @@ The old random simulator (firmware 1.x, valve) is kept as `tools/simulate_esp32_
 flow sensors (tap + return line) by interrupt, the pressure sensor by ADC, the pump
 through a relay module, an HX711 load cell under the tank and a 20x4 I2C display. It posts JSON
 every 2 s, executes and acknowledges pump ON/OFF commands, and stops the pump locally
-when it runs dry, even if the server is unreachable. `tools/register_device.py` adds the board to an
+when it runs dry, or when it has had no contact with the server for 30 s. `tools/register_device.py` adds the board to an
 account and `tools/flash_esp32.py` builds and flashes the firmware. Wiring, pins and calibration:
 `docs/WIRING.md`. The 1.x firmware (valve + wetness sensor) is kept in
 `esp32/smart_water_node_legacy/`.

@@ -9,7 +9,7 @@ Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 ## 1. Water line
 
 ```
- 10 L tank ──► AW500S pump ──► pressure sensor ──┬──► flow sensor 1 ──► TAP ──► container
+  5 L tank ──► AW500S pump ──► pressure sensor ──┬──► flow sensor 1 ──► TAP ──► container
      ▲                                           │
      │                                           ├──► LEAK TAP (no sensor) ──► container
      │                                           │
@@ -20,19 +20,23 @@ Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 - The arrow on each flow sensor must point in the direction of the water.
 - The return line is always open, so the pump never works against a closed line.
 - **Tap and leak water go to a separate container** (decided 2026-12-23); only the return line goes back to the tank.
-  The container should hold at least 10 L and **must not touch the scale**. Server setting
-  `water_destination = container`; `tools/register_device.py` sets it together with `tank_level_source = load_cell`.
-- The tank empties quickly: in about 2 minutes with the tap fully open. Below 1.5 L the pump stops by itself; pour the
-  water from the container back into the tank and go on.
+  The container should hold at least 5 L and **must not touch the scale**. Server setting
+  `water_destination = container`; `tools/register_device.py` sets it together with `tank_level_source = load_cell`, `tank_capacity_l = 5` and
+  `tank_min_l = 1`. Run it again for a device that was added when the tank was 10 L (answer `n` to keep the key).
+- **The 5 L tank empties quickly** (simulated ⚠): about 1 minute with the tap fully open, 2 minutes with only the leak open,
+  50 seconds with both. Below 1 L the pump stops by itself; pour the water from the container back into the tank and go on.
+- The pump is assumed to suck air below about 0.5 L ⚠. Check it on the rig: if air comes earlier, raise `tank_min_l`.
+- The return line moves all the water of the tank about once in 45 seconds. Keep the end of the return hose under water and
+  away from the pump inlet, so that the pump does not suck in air bubbles.
 
 ## 2. Electrical connections
 
 | Part | Terminal | Connected to | Note |
 |---|---|---|---|
-| ESP32 | 5V / VIN, GND | 5 V supply | USB or 24→5 V converter, never both at once |
+| ESP32 | VIN, GND (next to VIN) | 5 V supply | USB or 24→5 V converter, never both at once |
 | Flow sensor 1 (tap) | red / black / yellow | 5 V / GND / **GPIO27** | signal goes **through a divider**, see 2.1 |
 | Flow sensor 2 (return) | red / black / yellow | 5 V / GND / **GPIO26** | signal goes **through a divider**, see 2.1 |
-| Pressure sensor | red / black / yellow | 5 V / **ESP32 GND** / **GPIO34** | with a 10 kΩ series resistor, see 2.2 |
+| Pressure sensor | red / black / yellow | 5 V / **ESP32 GND (next to 3V3)** / **GPIO34** | with a 10 kΩ series resistor, see 2.2 |
 | Relay module (5 V coil) | VCC / GND / IN | 5 V / GND / **GPIO25** | no resistor on IN, see 2.3 |
 | Pump | + / − | relay **NO** terminal / GND star point | flyback diode across the pump |
 | LCD 20x4 I2C | GND / VCC / SDA / SCL | GND / 5 V / **GPIO21** / **GPIO22** | 10 kΩ from SDA and SCL to GND, see 2.7 |
@@ -42,12 +46,14 @@ Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 **All grounds are connected** (minus of the 24 V supply, minus of the 5 V supply, ESP32 GND), but how they are
 connected matters, see 2.5 (star point).
 
-Board: **38-pin classic ESP32 with an ESP-32U module** (checked on a photo, 2026-12-22). The pin plan fits this board.
-- **The module has no antenna.** It needs an external 2.4 GHz antenna with an IPEX / U.FL plug.
-- USB pointing down, left row from the top: 3V3, EN, VP, VN, **34**, 35, **32**, **33**, **25**, **26**, **27**, 14, 12, **GND**, 13, D2, D3, CMD, **5V**.
-- Right row: **GND**, 23, **22**, TX, RX, **21**, **GND**, 19, 18, 5, 17, 16, 4, 0, 2, 15, D1, D0, CLK.
-- The pin next to 5V is **CMD** (GPIO11, connected to the flash memory). Its print looks like GND. If it is connected
-  to GND, the board does not start.
+Board: **30-pin ESP32 with micro USB** (ESP32 DevKit V1 type, decided 2026-12-23). It replaces the 38-pin ESP-32U board,
+which the PC did not detect over USB. All pins of the plan exist on it, so the firmware does not change.
+- The antenna is on the module; no external antenna is needed. Keep that end away from metal, the supply and the pump.
+- USB pointing down, left row from the top: EN, VP, VN, **D34**, D35, **D32**, **D33**, **D25**, **D26**, **D27**, D14, D12, D13, **GND**, **VIN**.
+- Right row: D23, **D22**, TX0, RX0, **D21**, D19, D18, D5, TX2 (17), RX2 (16), D4, D2, D15, **GND**, **3V3**.
+- ⚠ This is the usual order of these boards. Compare it with the print on the real board when it arrives; the print counts.
+- **VIN (5 V) and 3V3 are in the two corners next to the USB socket.** 5 V on the 3V3 pin destroys the board.
+- The USB chip is a CP2102 or a CH340. If flashing stops at `Connecting...`, hold the BOOT button until it goes on.
 
 ### Why these pins?
 
@@ -62,7 +68,7 @@ Board: **38-pin classic ESP32 with an ESP-32U module** (checked on a photo, 2026
 
 Pins to avoid:
 - **0, 2, 5, 12, 15:** select the boot mode. The board does not start if 12 is HIGH at power-on.
-- **6–11:** connected to the flash memory.
+- **6–11:** connected to the flash memory (not on the pin rows of this board).
 - **1, 3:** USB serial port.
 - **36, 39:** inputs with known WiFi interference.
 
@@ -117,8 +123,10 @@ and the 24 V wires.
 - **Supply voltage:** the output of such sensors usually depends on their supply voltage ⚠. The 5V/VIN pin of an ESP32
   board powered by USB can be about 4.7 V because of a diode, which means about 6 % error. Use a proper 5 V supply
   (the 24→5 V converter), or calibrate with the final wiring.
-- **If the cable breaks**, the pin floats and the reading is random. While water flows this is not a dry run, so the
-  pump does not stop; the server does not detect a broken pressure sensor yet.
+- **If the sensor is not connected** (cable off, no 5 V), the voltage is far below the 0.5 V of an empty pipe. After three
+  such readings the board reports `pressure_fault`, the display shows "Pressure: no sensor" and the server gives the warning
+  `PRESSURE_SENSOR_FAULT`. The leak is then estimated with the load cell only. A loose cable can also float to a
+  believable voltage ⚠; that cannot be noticed.
 
 ### 2.3 Pump relay (decided 2026-12-22, instead of a MOSFET)
 The pump is only switched on and off, so a relay is enough. A relay cannot control the speed and is not made for
@@ -157,11 +165,12 @@ while the pump runs.
 - The minus rail of the breadboard goes to the **OUT− of the 5 V converter**, not to the ESP32 GND pin. The relay coil
   (about 80 mA), the display and the flow sensors use this rail, so their current does not flow through the ESP32 board.
 - On long breadboards the + and − rails can be interrupted in the middle; join both halves with a wire.
-- The ground of the pressure sensor and the 100 nF use an ESP32 GND pin **of their own** (right row, below 21). The relay
+- The ground of the pressure sensor and the 100 nF use an ESP32 GND pin **of their own** (right row, next to 3V3). The relay
   and the display do not share it.
 
 ### 2.6 Load cell
-- A full tank weighs about 10.5 kg (10 L of water + empty demijohn ⚠) plus the platform. A **20 kg** bar load cell fits ⚠.
+- A full tank weighs about 5.3 kg (5 L of water + empty jug ⚠) plus the platform. A **10 kg** bar load cell is enough; a 20 kg
+  one works too.
 - The HX711 is powered from 3.3 V, so its DT signal fits the ESP32.
 - **The hoses must not pull on the scale.** Leave the hoses to and from the tank loose and fix them somewhere outside the
   scale. A tight hose falsifies the weight and therefore the leak amount.
@@ -189,6 +198,8 @@ According to the page: 5 V supply, address **0x3F**, pin order GND VCC SDA SCL.
    and password to the same file yourself (2.4 GHz network).
 2. Flash with `venv/Scripts/python.exe tools/flash_esp32.py` (add `--relay high` or `--relay low` once the trigger level is
    known). The tool shows the first output of the board. Look for `Pressure zero: 0.5xx V`.
+   If the board prints `NOT SAVED: the settings memory is full` (it was used in another project), flash once with
+   `--clear-settings`. This also deletes a stored load cell calibration.
 3. Start the pump from the website. With the taps closed, expect about 0.2–0.3 bar and a return flow of about 5–8 L/min
    (from the simulator ⚠).
 4. **Flow sensors:** fill exactly 1 L from the tap into a measuring cup, note the counted litres and correct
@@ -203,6 +214,8 @@ According to the page: 5 V supply, address **0x3F**, pin order GND VCC SDA SCL.
 6. **Leak estimate (about 3 minutes):** with the pump running, start `venv/Scripts/python.exe tools/calibrate_leak.py`
    (texts in Turkish). With the **leak tap closed** it asks you to hold the normal tap closed, half open and fully open.
    Calibrate the flow sensors (step 4) **first**, and repeat this step after changing the pump or a sensor.
+   - The tank does not last for the whole calibration (about 5 L). Before the last position the tool asks you to close the tap
+     and pour the water back.
    - **Checking the accuracy:** collect the leak water in a measuring cup for 1 minute and compare it with the display.
    - Do this step even if the load cell is calibrated: the load cell measures the amount more exactly, the pump curve
      reacts faster. The system uses both and lets them confirm each other for an early stop.
@@ -214,13 +227,16 @@ According to the page: 5 V supply, address **0x3F**, pin order GND VCC SDA SCL.
 | Situation | Who notices | What happens |
 |---|---|---|
 | Pump on, no pressure and no flow (6 s) | **Board**, even without the server | Pump stops; the server gets `local_stop_reason: DRY_RUN` |
-| The same | Server (`PUMP_NO_PRESSURE`) | Critical alert + OFF command |
+| Pump on, no contact with the server for 30 s | **Board** | Pump stops, because nobody would notice a leak; the server gets `local_stop_reason: NO_SERVER` later |
+| Pump on, no pressure and no flow | Server (`PUMP_NO_PRESSURE`) | Critical alert + OFF command |
 | Tank below `tank_min_l` | Server (`TANK_LOW`) | Critical alert + OFF (if the level is known) |
 | Leak of 1.4 L/min or more | Server (`LEAK_DETECTED`) | Critical alert + OFF, if `auto_pump_stop` is on |
 | Pump "off" but still pressure | Server (`PUMP_NOT_STOPPED`) | Warning |
+| Pressure sensor not connected | Board + server (`PRESSURE_SENSOR_FAULT`) | Warning; the pressure is not used for the leak estimate |
 | Load cell cannot be read | Server (`LOAD_CELL_FAULT`) | Warning; the estimate is used |
 
-The pump is **never started automatically**; it needs a command from the website.
+The pump is **never started automatically**; it needs a command from the website. A start command that does not reach the
+board within 30 s is dropped.
 
 ## 5. Limits of the leak estimate
 - The flow sensors read 0 below about 1 L/min. A tap that is only just open looks like a small leak; the system warns but

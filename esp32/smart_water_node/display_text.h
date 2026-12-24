@@ -9,7 +9,10 @@ enum TankState { TANK_OK, TANK_NOT_CALIBRATED, TANK_NO_SENSOR, TANK_NOT_USED };
 
 inline float limitTo(float v, float hi) { return v > 0 ? (v < hi ? v : hi) : 0; }
 
-inline void rowPressure(char* out, float bar) { snprintf(out, LCD_COLS + 1, "Pressure: %.2f bar", limitTo(bar, 99.0f)); }
+inline void rowPressure(char* out, float bar, bool sensorOk = true) {
+  if (sensorOk) snprintf(out, LCD_COLS + 1, "Pressure: %.2f bar", limitTo(bar, 99.0f));
+  else snprintf(out, LCD_COLS + 1, "Pressure: no sensor");
+}
 
 inline void rowFlows(char* out, float tapLpm, float returnLpm) {
   snprintf(out, LCD_COLS + 1, "Tap %4.1f Return %4.1f", limitTo(tapLpm, 99.0f), limitTo(returnLpm, 99.0f));
@@ -34,6 +37,7 @@ inline const char* alarmText(const char* type) {
     {"PUMP_NOT_STOPPED", "! Pump not stopped"},
     {"PUMP_LOCAL_STOP", "! Dry, pump stopped"},
     {"LOAD_CELL_FAULT", "! Scale not reading"},
+    {"PRESSURE_SENSOR_FAULT", "! Pressure sensor"},
     {"TANK_LEVEL_MISMATCH", "! Tank level differs"},
     {"BURST_HIGH_FLOW", "! Very high flow"},
     {"PRESSURE_DROP", "! Pressure dropped"},
@@ -43,6 +47,23 @@ inline const char* alarmText(const char* type) {
   };
   for (auto& t : T) if (strcmp(type, t[0]) == 0) return t[1];
   return "! Warning";
+}
+
+// Why the board itself stopped the pump (local_stop_reason).
+inline const char* localStopText(const char* reason) {
+  return strcmp(reason, "NO_SERVER") == 0 ? "! No link, pump off" : "! Dry, pump stopped";
+}
+
+// Serial monitor: what the WiFi disconnect reason means (numbers from esp_wifi_types).
+inline const char* wifiReasonText(int reason) {
+  switch (reason) {
+    case 0:   return "still trying";
+    case 201: return "network not found: check the name, the hotspot must be on and use 2.4 GHz";
+    case 2: case 15: case 202: case 204: return "network found, but the login failed: check the password, or the signal is weak";
+    case 210: case 211: return "network found, but its security type does not fit: use WPA2";
+    case 200: return "signal lost";
+    default:  return "connection failed";
+  }
 }
 
 // The same with the estimated amount, when the server knows it.

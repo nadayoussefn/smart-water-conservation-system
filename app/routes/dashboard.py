@@ -22,7 +22,7 @@ def dashboard():
 
     cards = []
     for d in devices:
-        latest = Reading.query.filter_by(device_id=d.id).order_by(Reading.recorded_at.desc()).first()
+        latest = Reading.query.filter_by(device_id=d.id).order_by(Reading.recorded_at.desc(), Reading.id.desc()).first()
         item = d.to_dict(offline_after)
         item.pop("settings")
         item["latest_reading"] = latest.to_dict() if latest else None
@@ -66,7 +66,7 @@ def live():
 
     items = []
     for d in devices:
-        r = Reading.query.filter_by(device_id=d.id).order_by(Reading.recorded_at.desc()).first()
+        r = Reading.query.filter_by(device_id=d.id).order_by(Reading.recorded_at.desc(), Reading.id.desc()).first()
         info = d.to_dict(offline_after)
         items.append({
             "id": d.id,
