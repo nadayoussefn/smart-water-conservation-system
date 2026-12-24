@@ -34,10 +34,10 @@ lib_deps =
     bogde/HX711@^0.7.5
 build_flags = -DPUMP_RELAY={relay}
 """
-BUILD = ("pip install -q --no-cache-dir platformio >/dev/null 2>&1; pio run -j 8 > /tmp/log 2>&1 "
+BUILD = ("pip install -q --no-cache-dir platformio > /tmp/log 2>&1 && pio run -j 8 > /tmp/log 2>&1 "
          "&& cp .pio/build/board/bootloader.bin .pio/build/board/partitions.bin .pio/build/board/firmware.bin "
          "/root/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin /proj/out/ "
-         "|| { grep -E 'rror' /tmp/log | head -20; exit 1; }")
+         "|| { echo 'PROBLEM: the build failed, nothing was written to the board. Last lines:'; tail -25 /tmp/log; exit 1; }")
 
 
 def find_board(wanted):

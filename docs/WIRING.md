@@ -29,10 +29,10 @@ Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 
 | Part | Terminal | Connected to | Note |
 |---|---|---|---|
-| ESP32 | 5V / VIN, GND | 5 V supply | USB or 24→5 V converter, never both at once |
+| ESP32 | VIN, GND (next to VIN) | 5 V supply | USB or 24→5 V converter, never both at once |
 | Flow sensor 1 (tap) | red / black / yellow | 5 V / GND / **GPIO27** | signal goes **through a divider**, see 2.1 |
 | Flow sensor 2 (return) | red / black / yellow | 5 V / GND / **GPIO26** | signal goes **through a divider**, see 2.1 |
-| Pressure sensor | red / black / yellow | 5 V / **ESP32 GND** / **GPIO34** | with a 10 kΩ series resistor, see 2.2 |
+| Pressure sensor | red / black / yellow | 5 V / **ESP32 GND (next to 3V3)** / **GPIO34** | with a 10 kΩ series resistor, see 2.2 |
 | Relay module (5 V coil) | VCC / GND / IN | 5 V / GND / **GPIO25** | no resistor on IN, see 2.3 |
 | Pump | + / − | relay **NO** terminal / GND star point | flyback diode across the pump |
 | LCD 20x4 I2C | GND / VCC / SDA / SCL | GND / 5 V / **GPIO21** / **GPIO22** | 10 kΩ from SDA and SCL to GND, see 2.7 |
@@ -42,12 +42,14 @@ Step-by-step guide with drawings (Turkish): `docs/baglanti_rehberi.html`
 **All grounds are connected** (minus of the 24 V supply, minus of the 5 V supply, ESP32 GND), but how they are
 connected matters, see 2.5 (star point).
 
-Board: **38-pin classic ESP32 with an ESP-32U module** (checked on a photo, 2026-12-22). The pin plan fits this board.
-- **The module has no antenna.** It needs an external 2.4 GHz antenna with an IPEX / U.FL plug.
-- USB pointing down, left row from the top: 3V3, EN, VP, VN, **34**, 35, **32**, **33**, **25**, **26**, **27**, 14, 12, **GND**, 13, D2, D3, CMD, **5V**.
-- Right row: **GND**, 23, **22**, TX, RX, **21**, **GND**, 19, 18, 5, 17, 16, 4, 0, 2, 15, D1, D0, CLK.
-- The pin next to 5V is **CMD** (GPIO11, connected to the flash memory). Its print looks like GND. If it is connected
-  to GND, the board does not start.
+Board: **30-pin ESP32 with micro USB** (ESP32 DevKit V1 type, decided 2026-12-23). It replaces the 38-pin ESP-32U board,
+which the PC did not detect over USB. All pins of the plan exist on it, so the firmware does not change.
+- The antenna is on the module; no external antenna is needed. Keep that end away from metal, the supply and the pump.
+- USB pointing down, left row from the top: EN, VP, VN, **D34**, D35, **D32**, **D33**, **D25**, **D26**, **D27**, D14, D12, D13, **GND**, **VIN**.
+- Right row: D23, **D22**, TX0, RX0, **D21**, D19, D18, D5, TX2 (17), RX2 (16), D4, D2, D15, **GND**, **3V3**.
+- ⚠ This is the usual order of these boards. Compare it with the print on the real board when it arrives; the print counts.
+- **VIN (5 V) and 3V3 are in the two corners next to the USB socket.** 5 V on the 3V3 pin destroys the board.
+- The USB chip is a CP2102 or a CH340. If flashing stops at `Connecting...`, hold the BOOT button until it goes on.
 
 ### Why these pins?
 
@@ -62,7 +64,7 @@ Board: **38-pin classic ESP32 with an ESP-32U module** (checked on a photo, 2026
 
 Pins to avoid:
 - **0, 2, 5, 12, 15:** select the boot mode. The board does not start if 12 is HIGH at power-on.
-- **6–11:** connected to the flash memory.
+- **6–11:** connected to the flash memory (not on the pin rows of this board).
 - **1, 3:** USB serial port.
 - **36, 39:** inputs with known WiFi interference.
 
@@ -157,7 +159,7 @@ while the pump runs.
 - The minus rail of the breadboard goes to the **OUT− of the 5 V converter**, not to the ESP32 GND pin. The relay coil
   (about 80 mA), the display and the flow sensors use this rail, so their current does not flow through the ESP32 board.
 - On long breadboards the + and − rails can be interrupted in the middle; join both halves with a wire.
-- The ground of the pressure sensor and the 100 nF use an ESP32 GND pin **of their own** (right row, below 21). The relay
+- The ground of the pressure sensor and the 100 nF use an ESP32 GND pin **of their own** (right row, next to 3V3). The relay
   and the display do not share it.
 
 ### 2.6 Load cell

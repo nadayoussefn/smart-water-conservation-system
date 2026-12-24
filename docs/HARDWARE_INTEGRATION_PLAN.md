@@ -16,7 +16,7 @@ tests are run, the result is reported and the next phase waits for approval.
 
 | Part | Details |
 |---|---|
-| ESP32 | 38-pin board with ESP-32U module, needs an external antenna |
+| ESP32 | 30-pin board (ESP32 DevKit V1 type), micro USB, antenna on the module |
 | YF-S201 × 2 | 1–30 L/min, pulse output (~450 pulses/L, to be calibrated) |
 | DN10 pressure sensor | 5 V supply, 0.5–4.5 V output, 0–1.2 MPa (0–12 bar) |
 | AW500S pump | 24 V, 920 mA, 22 W, **2 wires (+/−)** → on/off only |
