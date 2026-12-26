@@ -117,7 +117,8 @@ const ALERT_NAMES = {
     LOAD_CELL_FAULT: ["Tartı sensörü arızası", "Load cell fault"],
     TANK_LEVEL_MISMATCH: ["Depo seviyesi tutarsız", "Tank level mismatch"],
     LEAK_DETECTED: ["Kaçak var", "Leak detected"],
-    LEAK_SUSPECTED: ["Kaçak olabilir", "Possible leak"]
+    LEAK_SUSPECTED: ["Kaçak olabilir", "Possible leak"],
+    PRESSURE_SENSOR_FAULT: ["Basınç sensörü arızası", "Pressure sensor fault"]
 };
 function alertName(type) {
     const names = ALERT_NAMES[type];
@@ -136,8 +137,11 @@ function pumpClass(state) {
     return "text-muted";
 }
 
-// Daily water goal when none is saved yet (our tank holds 10 L)
-const DEFAULT_GOAL = 10;
+// Our tank (a bottle) holds 5 L. Used until the server sends its own size.
+const TANK_LITRES = 5;
+
+// Daily water goal when none is saved yet: one full tank
+const DEFAULT_GOAL = TANK_LITRES;
 
 // Pressure limits (backend defaults: pump_min_pressure_bar, pump_off_max_pressure_bar)
 const PUMP_MIN_PRESSURE = 0.05;   // pump on and below this = no pressure
@@ -1009,7 +1013,7 @@ if (currentPage === "settings") {
     });
 
     // --- Daily goal (saved on this device only) ---
-    // Steps of 1 L up to 20 L (our tank holds 10 L), then steps of 10 L. Lowest: 1 L.
+    // Steps of 1 L up to 20 L (our tank holds 5 L), then steps of 10 L. Lowest: 1 L.
     let goal = Number(load("goal")) || DEFAULT_GOAL;
     const goalText = document.getElementById("goal");
     goalText.textContent = goal;
@@ -1065,6 +1069,46 @@ if (currentPage === "settings") {
         baselineSave.disabled = false;
     });
 
+    // --- Tank size (device setting tank_capacity_l) ---
+    // The server uses it for the tank estimate and the "Filled the tank?" box.
+    const tankSizeInput = document.getElementById("tank-size-input");
+    const tankSizeSave = document.getElementById("tank-size-save");
+    let tankSizeLoaded = false;
+    liveListeners.push(async function (d) {
+        if (!d || tankSizeLoaded) return;
+        tankSizeLoaded = true;
+        try {
+            const details = await api("/api/devices/" + deviceId(d));
+            const value = details.settings ? details.settings.tank_capacity_l : null;
+            if (value !== null && value !== undefined) {
+                tankSizeInput.value = formatNumber(value, value % 1 === 0 ? 0 : 1);
+            }
+        } catch (err) {
+            console.warn(err);
+        }
+    });
+    tankSizeSave.addEventListener("click", async function () {
+        if (!device) return;
+        const litres = Number(String(tankSizeInput.value).trim().replace(",", "."));
+        if (String(tankSizeInput.value).trim() === "" || isNaN(litres) || litres < 0.1 || litres > 1000) {
+            showToast(t("0,1 ile 1000 arasında bir litre değeri yazın.",
+                "Enter a number of litres between 0.1 and 1000."), "warning");
+            return;
+        }
+        tankSizeSave.disabled = true;
+        try {
+            await api("/api/devices/" + deviceId(device), {
+                method: "PATCH",
+                body: JSON.stringify({ settings: { tank_capacity_l: litres } })
+            });
+            showToast(t("Kaydedildi: depo " + formatNumber(litres, litres % 1 === 0 ? 0 : 1) + " litre.",
+                "Saved: the tank holds " + formatNumber(litres, litres % 1 === 0 ? 0 : 1) + " litres."), "success");
+        } catch (err) {
+            showToast(err.message);
+        }
+        tankSizeSave.disabled = false;
+    });
+
     // --- Dark mode ---
     const darkSwitch = document.getElementById("dark-switch");
     setSwitch(darkSwitch, document.body.classList.contains("dark"));
@@ -1082,16 +1126,16 @@ if (currentPage === "settings") {
    11) LIVE DATA PAGE: "FILLED THE TANK?" BOX
    The backend estimates the water in the tank. After each
    refill we tell it how many litres are in it:
-   POST /api/devices/<id>/tank  {"volume_l": 10}
+   POST /api/devices/<id>/tank  {"volume_l": 5}
    ========================================================= */
 if (currentPage === "live") {
     const tankCard = document.getElementById("tank-card");
     const tankInput = document.getElementById("tank-input");
     const tankSave = document.getElementById("tank-save");
-    let capacity = 10; // tank size in litres (backend setting: tank_capacity_l)
+    let capacity = TANK_LITRES; // tank size in litres (backend setting: tank_capacity_l)
     let tankSettingsLoaded = false;
 
-    // Litres without a needless ",0" (10 → "10", 9.5 → "9,5")
+    // Litres without a needless ",0" (5 → "5", 4.5 → "4,5")
     function tankLitres(value) {
         return formatNumber(value, value % 1 === 0 ? 0 : 1);
     }
@@ -1102,7 +1146,7 @@ if (currentPage === "live") {
         tankSettingsLoaded = true;
         try {
             const details = await api("/api/devices/" + deviceId(d));
-            capacity = pick(details, "settings.tank_capacity_l") || 10;
+            capacity = pick(details, "settings.tank_capacity_l") || TANK_LITRES;
             const source = pick(details, "settings.tank_level_source");
             document.getElementById("tank-capacity").textContent = tankLitres(capacity);
             tankInput.value = tankLitres(capacity); // most refills fill it to the top

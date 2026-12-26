@@ -78,7 +78,7 @@
             <p class="bold" data-en="Daily water goal">Günlük su hedefi</p>
             <div class="stepper">
                 <button type="button" class="round-btn" id="goal-down" aria-label="Decrease goal">−</button>
-                <span class="medium-number" style="font-size: 30px;"><span id="goal">10</span> L</span>
+                <span class="medium-number" style="font-size: 30px;"><span id="goal">5</span> L</span>
                 <button type="button" class="round-btn" id="goal-up" aria-label="Increase goal">+</button>
             </div>
             <p class="muted" data-en="Used for the bar on the home page. Saved on this device only.">Ana sayfadaki çubuk için kullanılır. Sadece bu cihazda saklanır.</p>
@@ -95,6 +95,19 @@
                     <input id="baseline-input" type="text" inputmode="decimal" autocomplete="off">
                 </div>
                 <button type="button" class="btn-blue" id="baseline-save" data-en="Save">Kaydet</button>
+            </div>
+        </div>
+
+        <!-- Tank size: device setting tank_capacity_l (our bottle holds 5 L) -->
+        <div class="card">
+            <p class="bold" data-en="Tank size">Depo hacmi</p>
+            <p class="muted" data-en="How many litres the tank holds. The tank estimate and the &quot;Filled the tank?&quot; box use it.">Deponun kaç litre aldığı. Depo tahmini ve "Depoyu doldurdunuz mu?" kutusu bu değeri kullanır.</p>
+            <div class="tank-form">
+                <div class="form-field">
+                    <label for="tank-size-input" data-en="Litres">Litre</label>
+                    <input id="tank-size-input" type="text" inputmode="decimal" autocomplete="off" placeholder="5">
+                </div>
+                <button type="button" class="btn-blue" id="tank-size-save" data-en="Save">Kaydet</button>
             </div>
         </div>
 
