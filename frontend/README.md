@@ -15,7 +15,7 @@ The web app of the Smart Water Conservation System (P04). It shows water use liv
 | `live.html` | Live Data | Flow chart refreshed every 3 seconds, return line flow, pressure gauge, estimated leak, pump, tank, device status, last 24 hours (uptime, water leaked, pump running time and energy), "Filled the tank?" box |
 | `history.html` | Usage History | Last 7 days and last 4 weeks charts, change from last week, water cost (TL), savings, print/PDF |
 | `alerts.html` | Alerts | Newest open alert, stop pump, mark alerts as handled, all alerts |
-| `settings.html` | Settings | Start/stop pump, automatic protection, e-mail alerts, daily goal, usage before the system (for savings), tank size, dark mode, language, sign out |
+| `settings.html` | Settings | Start/stop pump, automatic protection, daily goal, usage before the system (for savings), tank size, dark mode, language, sign out |
 | `twin.html` | Simulation | 3D water twin of the Engineering Building: create faults, leak detective, lab. No account needed, not connected to the real device |
 | `building.html` | Whole building | Simulation with 8 flats and the night race game. No account needed |
 
@@ -55,7 +55,7 @@ Double-click `login.html`. If the browser shows a CORS error, run `python -m htt
 ## Known limitations
 
 - **The server sleeps:** On Render's free plan the backend sleeps after 15 minutes without requests and takes about a minute to wake up. If the first visit says "Server unreachable", try again a minute later.
-- **No e-mails:** Render's free plan blocks e-mail, so alert e-mails are off on this server. The switch in Settings changes the setting, but no e-mail arrives.
+- **No e-mail alerts:** The backend can send alert e-mails, but Render's free plan blocks e-mail. So the app has no e-mail switch, and alerts appear only inside the app.
 - **Tank size:** The tank holds 5 L. The size the site uses comes from the server (device setting `tank_capacity_l`, which defaults to 10 L on the server); set it to 5 under Settings → Tank size.
 - **Tank estimate:** When the tank level is estimated, enter the litres after each refill in the "Filled the tank?" box on the Live page. When a load cell weighs the tank, the box is hidden.
 - **The daily goal** is kept only in the browser used, because the backend has no such setting. It starts at 5 L (the tank, a bottle, holds 5 L) and goes down to 1 L.
@@ -69,7 +69,7 @@ Double-click `login.html`. If the browser shows a CORS error, run `python -m htt
 | Action | Endpoint |
 | --- | --- |
 | Sign in / sign up | `POST /api/auth/login`, `POST /api/auth/register` |
-| Account, e-mail alerts | `GET` / `PATCH /api/auth/me` |
+| Account (e-mail address) | `GET /api/auth/me` |
 | Live data, new alerts | `GET /api/live` |
 | Summary (today's litres) | `GET /api/dashboard` |
 | Reports (daily, weekly, cost, savings) | `GET /api/reports` |

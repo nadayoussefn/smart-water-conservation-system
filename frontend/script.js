@@ -36,13 +36,13 @@ if (load("theme") === "dark") {
 
 // Printing (Print / save as PDF, or Ctrl+P): print in light colours,
 // because dark text colours on white paper are hard to read
-window.addEventListener("beforeprint", function() {
+window.addEventListener("beforeprint", function () {
     if (document.body.classList.contains("dark")) {
         document.body.classList.remove("dark");
         document.body.dataset.printedDark = "yes";
     }
 });
-window.addEventListener("afterprint", function() {
+window.addEventListener("afterprint", function () {
     if (document.body.dataset.printedDark === "yes") {
         document.body.classList.add("dark");
         delete document.body.dataset.printedDark;
@@ -202,12 +202,12 @@ function deviceId(device) {
 
 // Sort report buckets from oldest to newest (when they carry a date)
 function sortByDate(buckets) {
-    const dateOf = function(b) {
+    const dateOf = function (b) {
         const time = new Date(b.date || b.start || b.period_start || b.label).getTime();
         return isNaN(time) ? null : time;
     };
-    if (buckets.every(function(b) { return dateOf(b) !== null; })) {
-        return buckets.slice().sort(function(a, b) { return dateOf(a) - dateOf(b); });
+    if (buckets.every(function (b) { return dateOf(b) !== null; })) {
+        return buckets.slice().sort(function (a, b) { return dateOf(a) - dateOf(b); });
     }
     return buckets; // no dates: keep the order they came in
 }
@@ -272,7 +272,7 @@ function showToast(message, severity) {
     box.setAttribute("role", "alert");
     box.textContent = message;
     document.body.appendChild(box);
-    setTimeout(function() { box.remove(); }, 6000);
+    setTimeout(function () { box.remove(); }, 6000);
 }
 
 // --- Red number above "Alerts" in the bottom menu ---
@@ -300,8 +300,8 @@ const langTr = document.getElementById("lang-tr");
 const langEn = document.getElementById("lang-en");
 if (langTr && langEn) {
     (lang === "en" ? langEn : langTr).classList.add("selected");
-    langTr.addEventListener("click", function() { save("lang", "tr"); location.reload(); });
-    langEn.addEventListener("click", function() { save("lang", "en"); location.reload(); });
+    langTr.addEventListener("click", function () { save("lang", "tr"); location.reload(); });
+    langEn.addEventListener("click", function () { save("lang", "en"); location.reload(); });
 }
 
 // The device being shown (the first device on the account)
@@ -349,7 +349,7 @@ async function refreshLive() {
 
 if (currentPage !== "login" && load("token")) {
     // Start after the page code below has added its listeners
-    setTimeout(function() {
+    setTimeout(function () {
         refreshLive();
         setInterval(refreshLive, 3000);
     }, 0);
@@ -371,7 +371,7 @@ if (currentPage === "login") {
     document.getElementById("server-address").textContent = API;
 
     // Switch between "Sign in" and "Sign up"
-    modeToggle.addEventListener("click", function() {
+    modeToggle.addEventListener("click", function () {
         signUpMode = !signUpMode;
         nameField.hidden = !signUpMode;
         errorText.hidden = true;
@@ -382,7 +382,7 @@ if (currentPage === "login") {
             : t("Hesabın yok mu? Kayıt ol", "No account yet? Sign up");
     });
 
-    form.addEventListener("submit", async function(event) {
+    form.addEventListener("submit", async function (event) {
         event.preventDefault(); // don't reload the page
         errorText.hidden = true;
         submitBtn.disabled = true;
@@ -424,7 +424,7 @@ if (currentPage === "home") {
     document.getElementById("goal").textContent = goal;
 
     // --- Every 3 s: flow, pressure, pump and the status box ---
-    liveListeners.push(function(d, live) {
+    liveListeners.push(function (d, live) {
         const box = document.getElementById("status-box");
         const title = document.getElementById("status-title");
         const text = document.getElementById("status-text");
@@ -528,7 +528,7 @@ if (currentPage === "live") {
     function drawChart() {
         chart.innerHTML = "";
         const max = Math.max(1, ...values);
-        values.forEach(function(value, i) {
+        values.forEach(function (value, i) {
             const bar = document.createElement("div");
             bar.className = "bar" + (i === values.length - 1 ? " latest" : "");
             bar.style.height = Math.max(2, Math.round(value / max * 100)) + "%";
@@ -542,7 +542,7 @@ if (currentPage === "live") {
         try {
             const data = await api("/api/devices/" + deviceId(device) + "/chart?range=1h");
             values = (data.points || [])
-                .map(function(p) { return p.avg_flow_lpm === null ? 0 : p.avg_flow_lpm; })
+                .map(function (p) { return p.avg_flow_lpm === null ? 0 : p.avg_flow_lpm; })
                 .slice(-20);
             drawChart();
         } catch (err) {
@@ -551,7 +551,7 @@ if (currentPage === "live") {
     }
     let historyLoaded = false;
 
-    liveListeners.push(function(d) {
+    liveListeners.push(function (d) {
         const badge = document.getElementById("live-badge");
         const lastUpdate = document.getElementById("last-update");
 
@@ -634,7 +634,7 @@ if (currentPage === "live") {
         if (!device) return;
         try {
             const status = await api("/api/devices/" + deviceId(device) + "/status");
-            const get = function(path) { // like pick, without console warnings
+            const get = function (path) { // like pick, without console warnings
                 let v = status;
                 for (const part of path.split(".")) v = v === null || v === undefined ? v : v[part];
                 return v;
@@ -657,7 +657,7 @@ if (currentPage === "live") {
         }
     }
     let statusStarted = false;
-    liveListeners.push(function(d) {
+    liveListeners.push(function (d) {
         if (!d || statusStarted) return;
         statusStarted = true;
         refreshStatus();
@@ -690,7 +690,7 @@ if (currentPage === "history") {
                 max = Math.max(max, b.liters || 0);
             }
 
-            buckets.forEach(function(b, i) {
+            buckets.forEach(function (b, i) {
                 const column = document.createElement("div");
                 column.className = "bar-column";
 
@@ -727,8 +727,8 @@ if (currentPage === "history") {
             // Water cost (TL) for the period shown
             const summary = report.summary || {};
             let cost = summary.total_cost;
-            if ((cost === undefined || cost === null) && buckets.length && buckets.every(function(b) { return typeof b.cost === "number"; })) {
-                cost = buckets.reduce(function(sum, b) { return sum + b.cost; }, 0);
+            if ((cost === undefined || cost === null) && buckets.length && buckets.every(function (b) { return typeof b.cost === "number"; })) {
+                cost = buckets.reduce(function (sum, b) { return sum + b.cost; }, 0);
             }
             document.getElementById("total-cost").textContent =
                 cost === undefined || cost === null ? "–" : formatNumber(cost, 2) + " TL";
@@ -771,17 +771,17 @@ if (currentPage === "history") {
         }
     }
 
-    dailyBtn.addEventListener("click", function() {
+    dailyBtn.addEventListener("click", function () {
         dailyBtn.classList.add("selected");
         weeklyBtn.classList.remove("selected");
         drawUsage("daily");
     });
-    weeklyBtn.addEventListener("click", function() {
+    weeklyBtn.addEventListener("click", function () {
         weeklyBtn.classList.add("selected");
         dailyBtn.classList.remove("selected");
         drawUsage("weekly");
     });
-    document.getElementById("print-btn").addEventListener("click", function() {
+    document.getElementById("print-btn").addEventListener("click", function () {
         window.print();
     });
 
@@ -805,7 +805,7 @@ if (currentPage === "alerts") {
             const alerts = Array.isArray(response) ? response : (pick(response, "alerts", "items", "data") || []);
 
             // Red card: first alert that has not been handled
-            featured = alerts.find(function(a) { return !a.acknowledged; }) || null;
+            featured = alerts.find(function (a) { return !a.acknowledged; }) || null;
             card.hidden = !featured;
             noAlerts.hidden = !!featured;
             if (featured) {
@@ -858,7 +858,7 @@ if (currentPage === "alerts") {
     }
 
     // "Stop pump": send OFF to the device the alert came from
-    document.getElementById("alert-stop-pump").addEventListener("click", async function() {
+    document.getElementById("alert-stop-pump").addEventListener("click", async function () {
         const button = this;
         const id = (featured && featured.device_id) || deviceId(device);
         if (!id) return;
@@ -873,7 +873,7 @@ if (currentPage === "alerts") {
     });
 
     // "Mark as handled"
-    document.getElementById("alert-ack").addEventListener("click", async function() {
+    document.getElementById("alert-ack").addEventListener("click", async function () {
         if (!featured) return;
         try {
             await api("/api/alerts/" + featured.id + "/acknowledge", { method: "POST" });
@@ -884,7 +884,7 @@ if (currentPage === "alerts") {
     });
 
     // "Mark all as handled"
-    document.getElementById("ack-all").addEventListener("click", async function() {
+    document.getElementById("ack-all").addEventListener("click", async function () {
         try {
             await api("/api/alerts/acknowledge-all", { method: "POST" });
             loadAlerts();
@@ -895,7 +895,7 @@ if (currentPage === "alerts") {
 
     // Reload the list when a new alert arrives
     let seenAlertId = null;
-    liveListeners.push(function(d, live) {
+    liveListeners.push(function (d, live) {
         if (live && live.last_alert_id !== seenAlertId) {
             seenAlertId = live.last_alert_id;
             loadAlerts();
@@ -915,7 +915,7 @@ if (currentPage === "settings") {
     let pending = null; // { target: "OFF", since: time } while waiting for the device
 
     // --- Pump: show the real state every 3 s ---
-    liveListeners.push(function(d) {
+    liveListeners.push(function (d) {
         if (!d) {
             pumpBtn.disabled = true;
             return;
@@ -949,7 +949,7 @@ if (currentPage === "settings") {
         if (!d.online) pumpBtn.textContent = t("Cihaz çevrim dışı", "Device offline");
     });
 
-    pumpBtn.addEventListener("click", async function() {
+    pumpBtn.addEventListener("click", async function () {
         if (!device) return;
         const action = device.pump_state === "ON" ? "OFF" : "ON";
         pumpBtn.disabled = true;
@@ -970,7 +970,7 @@ if (currentPage === "settings") {
         { button: document.getElementById("dry-run-switch"), setting: "dry_run_protection" }
     ];
     let deviceSettingsLoaded = false;
-    liveListeners.push(async function(d) {
+    liveListeners.push(async function (d) {
         if (!d || deviceSettingsLoaded) return;
         deviceSettingsLoaded = true;
         try {
@@ -984,7 +984,7 @@ if (currentPage === "settings") {
         }
     });
     for (const s of deviceSwitches) {
-        s.button.addEventListener("click", async function() {
+        s.button.addEventListener("click", async function () {
             if (!device) return;
             const on = !s.button.classList.contains("on");
             setSwitch(s.button, on);
@@ -999,30 +999,19 @@ if (currentPage === "settings") {
         });
     }
 
-    // --- E-mail alerts and account (/api/auth/me) ---
-    const emailSwitch = document.getElementById("email-switch");
-    (async function() {
+    // --- Account: the e-mail address it signed in with (/api/auth/me) ---
+    // (No e-mail alert switch: the free server can't send e-mail.)
+    (async function () {
         try {
             const me = await api("/api/auth/me");
-            setSwitch(emailSwitch, pick(me, "notify_email", "user.notify_email"));
             document.getElementById("account-email").textContent = pick(me, "email", "user.email") || "";
         } catch (err) {
             console.warn(err);
         }
     })();
-    emailSwitch.addEventListener("click", async function() {
-        const on = !emailSwitch.classList.contains("on");
-        setSwitch(emailSwitch, on);
-        try {
-            await api("/api/auth/me", { method: "PATCH", body: JSON.stringify({ notify_email: on }) });
-        } catch (err) {
-            setSwitch(emailSwitch, !on);
-            showToast(err.message);
-        }
-    });
 
     // --- Sign out ---
-    document.getElementById("logout-btn").addEventListener("click", function() {
+    document.getElementById("logout-btn").addEventListener("click", function () {
         remove("token");
         location.href = "login.html";
     });
@@ -1032,12 +1021,12 @@ if (currentPage === "settings") {
     let goal = Number(load("goal")) || DEFAULT_GOAL;
     const goalText = document.getElementById("goal");
     goalText.textContent = goal;
-    document.getElementById("goal-down").addEventListener("click", function() {
+    document.getElementById("goal-down").addEventListener("click", function () {
         goal = Math.max(1, goal <= 20 ? goal - 1 : goal - 10);
         goalText.textContent = goal;
         save("goal", goal);
     });
-    document.getElementById("goal-up").addEventListener("click", function() {
+    document.getElementById("goal-up").addEventListener("click", function () {
         goal = goal < 20 ? goal + 1 : goal + 10;
         goalText.textContent = goal;
         save("goal", goal);
@@ -1048,7 +1037,7 @@ if (currentPage === "settings") {
     const baselineInput = document.getElementById("baseline-input");
     const baselineSave = document.getElementById("baseline-save");
     let baselineLoaded = false;
-    liveListeners.push(async function(d) {
+    liveListeners.push(async function (d) {
         if (!d || baselineLoaded) return;
         baselineLoaded = true;
         try {
@@ -1059,7 +1048,7 @@ if (currentPage === "settings") {
             console.warn(err);
         }
     });
-    baselineSave.addEventListener("click", async function() {
+    baselineSave.addEventListener("click", async function () {
         if (!device) return;
         const text = String(baselineInput.value).trim();
         const litres = text === "" ? null : Number(text.replace(",", ".")); // empty = no savings report
@@ -1089,7 +1078,7 @@ if (currentPage === "settings") {
     const tankSizeInput = document.getElementById("tank-size-input");
     const tankSizeSave = document.getElementById("tank-size-save");
     let tankSizeLoaded = false;
-    liveListeners.push(async function(d) {
+    liveListeners.push(async function (d) {
         if (!d || tankSizeLoaded) return;
         tankSizeLoaded = true;
         try {
@@ -1102,7 +1091,7 @@ if (currentPage === "settings") {
             console.warn(err);
         }
     });
-    tankSizeSave.addEventListener("click", async function() {
+    tankSizeSave.addEventListener("click", async function () {
         if (!device) return;
         const litres = Number(String(tankSizeInput.value).trim().replace(",", "."));
         if (String(tankSizeInput.value).trim() === "" || isNaN(litres) || litres < 0.1 || litres > 1000) {
@@ -1127,7 +1116,7 @@ if (currentPage === "settings") {
     // --- Dark mode ---
     const darkSwitch = document.getElementById("dark-switch");
     setSwitch(darkSwitch, document.body.classList.contains("dark"));
-    darkSwitch.addEventListener("click", function() {
+    darkSwitch.addEventListener("click", function () {
         const on = !darkSwitch.classList.contains("on");
         setSwitch(darkSwitch, on);
         document.body.classList.toggle("dark", on);
@@ -1156,7 +1145,7 @@ if (currentPage === "live") {
     }
 
     // Once the device is known, read its tank settings
-    liveListeners.push(async function(d) {
+    liveListeners.push(async function (d) {
         if (!d || tankSettingsLoaded) return;
         tankSettingsLoaded = true;
         try {
@@ -1171,7 +1160,7 @@ if (currentPage === "live") {
         }
     });
 
-    tankSave.addEventListener("click", async function() {
+    tankSave.addEventListener("click", async function () {
         if (!device) return;
         const litres = Number(String(tankInput.value).trim().replace(",", ".")); // accept 9,5 and 9.5
         if (tankInput.value === "" || isNaN(litres) || litres < 0 || litres > capacity) {
