@@ -1,6 +1,6 @@
 # Water Monitor – Front End
 
-**Live app:** https://nadayoussefn.github.io/smart-water-conservation-system/frontend/login.html
+**Live app:** https://smart-water-conservation-system.onrender.com/login.html
 
 <img src="qr-code.png" alt="QR code that opens the app" width="220">
 
