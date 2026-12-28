@@ -604,6 +604,31 @@ button {
     .toast {
         display: none !important;
     }
+
+    /* History page: keep the chosen period ("Last 7 days" or
+       "Last 4 weeks") as a plain line, so the PDF says what it shows */
+    .segmented {
+        background: none !important;
+        padding: 0 !important;
+    }
+
+        .segmented button.selected {
+            display: block !important;
+            background: none !important;
+            box-shadow: none !important;
+            border: none !important;
+            padding: 0 !important;
+            text-align: left;
+            font-weight: 600;
+            color: #0E2744 !important;
+        }
+
+    /* Print the chart bars even when the browser's
+       "Background graphics" option is off */
+    .bar {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
 }
 
 
